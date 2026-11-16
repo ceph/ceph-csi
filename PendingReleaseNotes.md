@@ -44,6 +44,9 @@
 1. Added an optional `--config` command line argument to set the path of the
    Ceph-CSI config file, defaults to: `/etc/ceph-csi-config/config.json`.
 
+1. Add mTLS support for the Vault KMS provider with client certificate and key
+   Secrets in the CSI pod namespace.
+
 ## NOTE
 
 - The `--setmetadata` flag has been removed. The flag was deprecated in
@@ -59,6 +62,9 @@
 
 ## Deprecations
 
+- The Vault KMS provider now also accepts Kubernetes Secret names for
+  `vaultCAFromSecret`. The existing lookup in CSI request secrets takes
+  precedence and remains supported, but emits a deprecation warning.
 - The `netNamespaceFilePath` configuration option is now deprecated and will be
   removed in a future release. Users should migrate to using host networking for
   CSI plugin pods instead. When this feature is detected, a deprecation warning
