@@ -62,6 +62,14 @@
    Other failures of these calls that returned `Unknown` now return `Internal`.
    Alerts that match on the old codes need an update.
 
+1. CephFS: added an optional `--enable-fuse-systemd-scope` command line
+   argument (`nodeplugin.fuseSystemdScope` in the Helm chart) that starts each
+   ceph-fuse daemon in its own systemd scope on the host. FUSE mounts of
+   running workloads then survive a restart or upgrade of the nodeplugin,
+   which previously killed every ceph-fuse daemon on the node and left those
+   mounts returning `Transport endpoint is not connected`. It requires the
+   host's `/run/systemd` in the plugin container and is off by default.
+
 ## NOTE
 
 - The `--setmetadata` flag has been removed. The flag was deprecated in
