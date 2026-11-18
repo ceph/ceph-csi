@@ -53,6 +53,8 @@ var _ = ginkgo.Describe("nvmeof", func() {
 
 	// is set during BeforeEach(), f.UniqueName is empty here
 	var nvmeofStorageClass string
+	// removes the host route to the Pod network (minikube only), see addNVMeoFHostRoute()
+	var removeHostRoute func()
 
 	ginkgo.BeforeEach(func() {
 		if !deployNVMeoF {
@@ -69,6 +71,9 @@ var _ = ginkgo.Describe("nvmeof", func() {
 		}
 
 		framework.Logf("NVMe-oF testing supported, Ceph version: %s", version)
+
+		// the kernel reconnects NVMe controllers from the network of the host
+		removeHostRoute = addNVMeoFHostRoute(f.ClientSet)
 
 		// FIXME: gateway should get deployed by Rook
 		deployGateway(f, deployTimeout)
@@ -123,6 +128,11 @@ var _ = ginkgo.Describe("nvmeof", func() {
 		deleteNVMeoFPlugin()
 		deleteGateway(f)
 		deleteNVMeofStorageClass(f, nvmeofStorageClass)
+
+		if removeHostRoute != nil {
+			removeHostRoute()
+			removeHostRoute = nil
+		}
 	}, ginkgo.OncePerOrdered)
 
 	ginkgo.Context("Test NVMe CSI", ginkgo.Ordered, func() {
