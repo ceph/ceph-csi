@@ -332,5 +332,6 @@ persistentvolumeclaim/rbd-pvc-cgroup-qos created
 1. During `NodePublishVolume`, Ceph-CSI retrieves the QoS metadata
 1. The device major:minor number is determined from the mapped RBD device
 1. io.max limits are applied to the pod's cgroup
-1. QoS limits can be dynamically modified by updating the VolumeAttributesClass
-1. Pod need to be restart to get the new QoS limits applied.
+1. To change QoS limits, point the PVC to a new VolumeAttributesClass
+  (its parameters are immutable). Running pods must be restarted for the new
+  limits to apply.
