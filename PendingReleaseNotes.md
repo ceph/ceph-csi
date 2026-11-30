@@ -19,6 +19,11 @@
   explicitly (the chart cannot read the external ConfigMap). Users who still
   need host PID (including `netNamespaceFilePath`) must set `hostPID: true`
   and, on OpenShift, `allowHostPID: true` themselves.
+- RBD and NVMe-oF: creating a snapshot now fails with `InvalidArgument` when
+  the `clusterID` in the `VolumeSnapshotClass` does not match the `clusterID`
+  of the source volume. Previously such a snapshot could become ready to use,
+  but restoring it could fail with a misleading error. Make sure that both use
+  the same `clusterID`, even when different IDs refer to the same Ceph cluster.
 
 ## Features
 

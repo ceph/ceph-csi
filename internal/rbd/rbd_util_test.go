@@ -100,6 +100,63 @@ func TestHasSnapshotFeature(t *testing.T) {
 	}
 }
 
+func TestValidateSnapshotClusterID(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		volID       string
+		snapOptions map[string]string
+		wantErr     string
+	}{
+		{
+			name:        "matching clusterID",
+			snapOptions: map[string]string{"clusterID": "cluster-1"},
+		},
+		{
+			name:        "matching mapped clusterID, volume ID contains other clusterID",
+			volID:       "0001-0009-cluster-2-0000000000000001-b0285c97-a0ce-11eb-8c66-0242ac110002",
+			snapOptions: map[string]string{"clusterID": "cluster-1"},
+		},
+		{
+			name:        "mismatching clusterID",
+			snapOptions: map[string]string{"clusterID": "cluster-2"},
+			wantErr:     `requested cluster id "cluster-2" not matching source volume cluster id "cluster-1"`,
+		},
+		{
+			name:        "empty clusterID",
+			snapOptions: map[string]string{"clusterID": ""},
+			wantErr:     `requested cluster id "" not matching source volume cluster id "cluster-1"`,
+		},
+		{
+			name:        "missing clusterID",
+			snapOptions: map[string]string{},
+			wantErr:     util.ErrClusterIDNotSet.Error(),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			rv := &rbdVolume{rbdImage: rbdImage{VolID: tt.volID, ClusterID: "cluster-1"}}
+
+			err := rv.validateSnapshotClusterID(tt.snapOptions)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Errorf("validateSnapshotClusterID() unexpected error: %v", err)
+				}
+
+				return
+			}
+
+			if err == nil || err.Error() != tt.wantErr {
+				t.Errorf("validateSnapshotClusterID() error = %v, want %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestValidateImageFeatures(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

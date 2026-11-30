@@ -1721,6 +1721,27 @@ func (rv *rbdVolume) validateImageFeatures(imageFeatures string) error {
 	return nil
 }
 
+// validateSnapshotClusterID checks that the clusterID in the snapshot options
+// matches the clusterID of the source volume. The snapshot is journaled in the
+// RADOS namespace of the source volume, but its CSI ID contains the clusterID
+// from the options. If these differ, the snapshot may not be found on restore.
+//
+// The clusterID of the resolved volume is used, and not the one in the volume
+// ID, as these are different when a clusterID mapping is applied.
+func (rv *rbdVolume) validateSnapshotClusterID(snapOptions map[string]string) error {
+	clusterID, err := util.GetClusterID(snapOptions)
+	if err != nil {
+		return err
+	}
+
+	if clusterID != rv.ClusterID {
+		return fmt.Errorf("requested cluster id %q not matching source volume cluster id %q",
+			clusterID, rv.ClusterID)
+	}
+
+	return nil
+}
+
 func genSnapFromOptions(ctx context.Context, rbdVol *rbdVolume, snapOptions map[string]string) (*rbdSnapshot, error) {
 	var err error
 
