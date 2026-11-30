@@ -48,9 +48,12 @@ func deployVault(c kubernetes.Interface, deployTimeout int) {
 		"--ignore-not-found=true")
 	Expect(err).ShouldNot(HaveOccurred())
 
+	err = createVaultTLSSecrets(c)
+	Expect(err).ShouldNot(HaveOccurred())
+
 	createORDeleteVault(kubectlCreate)
 	opt := metav1.ListOptions{
-		LabelSelector: "app=vault",
+		LabelSelector: vaultPodSelector,
 	}
 
 	pods, err := c.CoreV1().Pods(cephCSINamespace).List(context.TODO(), opt)
@@ -59,10 +62,16 @@ func deployVault(c kubernetes.Interface, deployTimeout int) {
 	name := pods.Items[0].Name
 	err = waitForPodInRunningState(name, cephCSINamespace, c, deployTimeout, noError)
 	Expect(err).ShouldNot(HaveOccurred())
+	err = waitForJobCompletion(c, cephCSINamespace, "vault-init-job", deployTimeout)
+	Expect(err).ShouldNot(HaveOccurred())
 }
 
 func deleteVault() {
 	createORDeleteVault(kubectlDelete)
+	args := append([]string{"secret"}, vaultTLSSecretNames...)
+	args = append(args, "--ignore-not-found=true")
+	err := retryKubectlArgs(cephCSINamespace, kubectlDelete, deployTimeout, args...)
+	Expect(err).ShouldNot(HaveOccurred())
 }
 
 func createORDeleteVault(action kubectlAction) {
