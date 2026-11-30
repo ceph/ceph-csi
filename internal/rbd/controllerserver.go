@@ -1366,6 +1366,11 @@ func (cs *ControllerServer) CreateSnapshot(
 			req.GetSourceVolumeId())
 	}
 
+	err = rbdVol.validateSnapshotClusterID(req.GetParameters())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
 	rbdSnap, err := genSnapFromOptions(ctx, rbdVol, req.GetParameters())
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
