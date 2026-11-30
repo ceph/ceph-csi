@@ -42,7 +42,7 @@ require (
 	k8s.io/apimachinery v0.37.2
 	k8s.io/cloud-provider v0.37.0
 	k8s.io/klog/v2 v2.140.0
-	k8s.io/kubernetes v1.37.2
+	k8s.io/kubernetes v1.37.3
 	k8s.io/mount-utils v0.37.0
 	k8s.io/utils v0.0.0-20260707023825-cf1189d6abe3
 )
