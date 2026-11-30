@@ -133,11 +133,12 @@ GitHub Actions (`.github/workflows/e2e-minikube-acceptance.yaml`). It deploys
 ceph-csi on a minikube cluster with Rook Ceph and runs only specs labeled
 `Label("acceptance")`.
 
-**Scope (12 specs):**
+**Scope (16 specs):**
 
 | Driver | Specs |
 |--------|-------|
 | RBD    | PVC→app, snapshot→clone, PVC-PVC clone, block PVC |
+| RBD (Vault KMS) | TLS with legacy CA / CA Secret, mTLS with combined / separate client Secrets |
 | CephFS | health check, PVC→app, snapshot→clone, PVC-PVC clone |
 | NFS    | health check, PVC→app, snapshot→clone, PVC-PVC clone |
 
@@ -152,13 +153,13 @@ deploy / basic provision broken" before that.
 # Run acceptance specs on an existing cluster
 cd e2e && ../e2e.test -test.v -ginkgo.v \
   --ginkgo.label-filter=acceptance \
-  --ginkgo.timeout=15m \
+  --ginkgo.timeout=25m \
   --deploy-timeout=10 \
   --test-rbd=true --test-cephfs=true \
   --test-nfs=true --test-nvmeof=false \
   --deploy-rbd=true --deploy-cephfs=true \
   --operator-deployment \
-  --skip-vault=true
+  --skip-vault=false
 ```
 
 ### Adding specs to acceptance
@@ -193,7 +194,7 @@ e2e verification loops entirely within your fork.
 
 | flag       | description                                       |
 |------------|---------------------------------------------------|
-| skip-vault | Skip Vault KMS deployment for faster runs (default: false) |
+| skip-vault | Skip Vault KMS deployment and TLS/mTLS specs (default: false) |
 
 ## Running E2E
 

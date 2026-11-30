@@ -145,7 +145,7 @@ jobs:
             --deploy-rbd=false \
             --deploy-cephfs=false \
             --operator-deployment \
-            --skip-vault=true
+            --skip-vault=false
 
       - name: Collect logs on failure
         if: '!success()'

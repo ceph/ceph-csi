@@ -134,7 +134,7 @@ func (vc *vaultConfig) getPassphrase(f *framework.Framework, key string) (string
 		vaultAddr, vc.backendPath, key)
 	cmd := fmt.Sprintf("%s && %s", loginCmd, readSecret)
 	opt := metav1.ListOptions{
-		LabelSelector: "app=vault",
+		LabelSelector: vaultPodSelector,
 	}
 	stdOut, stdErr := execCommandInPodAndAllowFail(f, cmd, cephCSINamespace, &opt)
 
@@ -157,7 +157,7 @@ func (vc *vaultConfig) verifyKeyDestroyed(f *framework.Framework, key string) (b
 		vaultAddr, vc.backendPath, key)
 	cmd := fmt.Sprintf("%s && %s", loginCmd, readDeletionTime)
 	opt := metav1.ListOptions{
-		LabelSelector: "app=vault",
+		LabelSelector: vaultPodSelector,
 	}
 	stdOut, stdErr := execCommandInPodAndAllowFail(f, cmd, cephCSINamespace, &opt)
 
