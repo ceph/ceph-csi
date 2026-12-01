@@ -61,8 +61,16 @@ func deployVault(c kubernetes.Interface, deployTimeout int) {
 	Expect(pods.Items).Should(HaveLen(1))
 	name := pods.Items[0].Name
 	err = waitForPodInRunningState(name, cephCSINamespace, c, deployTimeout, noError)
+	if err != nil {
+		logsCSIPods(vaultPodSelector, c)
+		logsCSIPods("job-name=vault-init-job", c)
+	}
 	Expect(err).ShouldNot(HaveOccurred())
 	err = waitForJobCompletion(c, cephCSINamespace, "vault-init-job", deployTimeout)
+	if err != nil {
+		logsCSIPods(vaultPodSelector, c)
+		logsCSIPods("job-name=vault-init-job", c)
+	}
 	Expect(err).ShouldNot(HaveOccurred())
 }
 
