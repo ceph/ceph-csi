@@ -65,11 +65,12 @@ spec:
       containers:
         - name: vault
           image: docker.io/library/vault:1.8.5
+          # The image entrypoint already loads /vault/config. Passing the
+          # file again would configure each TLS listener twice.
           args:
             - server
             - -dev
             - -dev-listen-address=0.0.0.0:8200
-            - -config=/vault/config/tls.hcl
           imagePullPolicy: "IfNotPresent"
           securityContext:
             runAsUser: 100
