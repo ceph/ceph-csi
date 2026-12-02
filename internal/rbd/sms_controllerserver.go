@@ -26,6 +26,7 @@ import (
 
 	rbderrors "github.com/ceph/ceph-csi/internal/rbd/errors"
 	"github.com/ceph/ceph-csi/internal/rbd/features"
+	"github.com/ceph/ceph-csi/internal/util"
 	"github.com/ceph/ceph-csi/internal/util/log"
 )
 
@@ -36,6 +37,22 @@ const (
 	// TODO: Consider making this configurable via a cmdline flag.
 	defaultMaxResults int32 = 128
 )
+
+// snapshotNotFound returns true if the error indicates that the snapshot
+// does not exist, either because the RBD image is gone, or because its
+// journal/omap entry is missing (for example after the base snapshot was
+// deleted while its ID is still referenced).
+//
+// Errors from a failed pool lookup are deliberately not treated as
+// not-found: genSnapFromSnapID() can return util.ErrPoolNotFound after it has
+// already loaded the snapshot attributes, while resolving the journal pool
+// stored in JournalPoolID. The snapshot image may still exist in that case,
+// so reporting it as not-found would hide a configuration problem and send
+// the caller down the "already deleted" path.
+func snapshotNotFound(err error) bool {
+	return errors.Is(err, rbderrors.ErrImageNotFound) ||
+		errors.Is(err, util.ErrKeyNotFound)
+}
 
 // normalizeMaxResults normalizes the maxResults parameter. It handles zero values,
 // applies internal limits, and provides logging for debugging.
@@ -108,7 +125,7 @@ func (cs *ControllerServer) GetMetadataAllocated(
 
 	rbdSnap, err := mgr.GetSnapshotByID(ctx, snapshotID)
 	if err != nil {
-		if errors.Is(err, rbderrors.ErrImageNotFound) {
+		if snapshotNotFound(err) {
 			log.ErrorLog(ctx, "snapshot %q not found: %v", snapshotID, err)
 
 			return status.Errorf(codes.NotFound, "snapshot %q not found: %v", snapshotID, err)
@@ -201,7 +218,7 @@ func (cs *ControllerServer) GetMetadataDelta(
 
 	baseRBDSnap, err := mgr.GetSnapshotByID(ctx, baseSnapshotID)
 	if err != nil {
-		if errors.Is(err, rbderrors.ErrImageNotFound) {
+		if snapshotNotFound(err) {
 			log.ErrorLog(ctx, "snapshot %q not found: %v", baseSnapshotID, err)
 
 			return status.Errorf(codes.NotFound, "snapshot %q not found: %v", baseSnapshotID, err)
@@ -213,7 +230,7 @@ func (cs *ControllerServer) GetMetadataDelta(
 
 	targetRBDSnap, err := mgr.GetSnapshotByID(ctx, targetSnapshotID)
 	if err != nil {
-		if errors.Is(err, rbderrors.ErrImageNotFound) {
+		if snapshotNotFound(err) {
 			log.ErrorLog(ctx, "snapshot %q not found: %v", targetSnapshotID, err)
 
 			return status.Errorf(codes.NotFound, "snapshot %q not found: %v", targetSnapshotID, err)
