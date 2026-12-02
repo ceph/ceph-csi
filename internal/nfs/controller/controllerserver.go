@@ -205,7 +205,7 @@ func (cs *nfsControllerServer) CreateVolume(
 
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	nfsVolume, err := nfs.NewNFSVolume(ctx, backend.GetVolumeId())
 	if err != nil {
@@ -280,7 +280,7 @@ func (cs *nfsControllerServer) DeleteVolume(
 
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	nfsVolume, err := nfs.NewNFSVolume(ctx, volumeID)
 	if err != nil {
@@ -401,7 +401,7 @@ func (cs *nfsControllerServer) ControllerModifyVolume(
 
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	nfsVolume, err := nfs.NewNFSVolume(ctx, req.GetVolumeId())
 	if err != nil {

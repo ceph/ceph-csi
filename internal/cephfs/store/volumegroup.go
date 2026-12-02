@@ -37,7 +37,7 @@ type VolumeGroupOptions struct {
 func NewVolumeGroupOptions(
 	ctx context.Context,
 	req *csi.CreateVolumeGroupSnapshotRequest,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*VolumeGroupOptions, error) {
 	var (
 		opts = &VolumeGroupOptions{}
@@ -104,7 +104,7 @@ func (vgsi *VolumeGroupSnapshotIdentifier) GetVolumeIDs() []string {
 func NewVolumeGroupOptionsFromID(
 	ctx context.Context,
 	volumeGroupSnapshotID string,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*VolumeGroupOptions, *VolumeGroupSnapshotIdentifier, error) {
 	var (
 		vi         util.CSIIdentifier
@@ -199,7 +199,7 @@ omaps may end up leaving them in an inconsistent state.
 func CheckVolumeGroupSnapExists(
 	ctx context.Context,
 	volOptions *VolumeGroupOptions,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*VolumeGroupSnapshotIdentifier, error) {
 	j, err := VolumeGroupJournal.Connect(volOptions.Monitors, volOptions.RadosNamespace, cr)
 	if err != nil {
@@ -239,7 +239,7 @@ func CheckVolumeGroupSnapExists(
 func ReserveVolumeGroup(
 	ctx context.Context,
 	volOptions *VolumeGroupOptions,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*VolumeGroupSnapshotIdentifier, error) {
 	var (
 		vgsi      VolumeGroupSnapshotIdentifier
@@ -279,7 +279,7 @@ func UndoVolumeGroupReservation(
 	ctx context.Context,
 	volOptions *VolumeGroupOptions,
 	vgsi *VolumeGroupSnapshotIdentifier,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) error {
 	j, err := VolumeGroupJournal.Connect(volOptions.Monitors, volOptions.RadosNamespace, cr)
 	if err != nil {

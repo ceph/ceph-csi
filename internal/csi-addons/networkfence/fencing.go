@@ -46,13 +46,13 @@ const (
 type NetworkFence struct {
 	Cidr     []string
 	Monitors string
-	cr       *util.Credentials
+	cr       util.Credentials
 }
 
 // NewNetworkFence returns a networkFence struct object from the Network fence/unfence request.
 func NewNetworkFence(
 	ctx context.Context,
-	cr *util.Credentials,
+	cr util.Credentials,
 	cidrs []*fence.CIDR,
 	fenceOptions map[string]string,
 ) (*NetworkFence, error) {
@@ -231,7 +231,7 @@ func GetFenceClients(
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	monitors, _ /* clusterID*/, err := util.GetMonsAndClusterID(ctx, clusterID, false)
 	if err != nil {

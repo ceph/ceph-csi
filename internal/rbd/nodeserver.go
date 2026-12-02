@@ -153,7 +153,7 @@ func parseBoolOption(ctx context.Context, parameters map[string]string, optionNa
 
 // healerStageTransaction attempts to attach the rbd Image with previously
 // updated device path at stashFile.
-func healerStageTransaction(ctx context.Context, cr *util.Credentials, volOps *rbdVolume, metaDataPath string) error {
+func healerStageTransaction(ctx context.Context, cr util.Credentials, volOps *rbdVolume, metaDataPath string) error {
 	imgInfo, err := lookupRBDImageMetadataStash(metaDataPath)
 	if err != nil {
 		log.ErrorLog(ctx, "failed to find image metadata, at stagingPath: %s, err: %v", metaDataPath, err)
@@ -180,7 +180,7 @@ func healerStageTransaction(ctx context.Context, cr *util.Credentials, volOps *r
 func (ns *NodeServer) populateRbdVol(
 	ctx context.Context,
 	req *csi.NodeStageVolumeRequest,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*rbdVolume, error) {
 	var err error
 	volID := req.GetVolumeId()
@@ -299,7 +299,7 @@ func initStaticVol(
 func initDynamicVol(
 	ctx context.Context,
 	volID string,
-	cr *util.Credentials,
+	cr util.Credentials,
 	secrets map[string]string,
 	volCtx map[string]string,
 ) (*rbdVolume, error) {
@@ -370,7 +370,7 @@ func (ns *NodeServer) NodeStageVolume(
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 	if acquired := ns.VolumeLocks.TryAcquire(volID); !acquired {
 		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, volID)
 
@@ -480,7 +480,7 @@ func (ns *NodeServer) NodeStageVolume(
 // The user ID is the ceph user used for mounting the RBD image.
 // If the volume is static, this function does nothing.
 func (ns *NodeServer) setUserIdMapping(
-	ctx context.Context, cr *util.Credentials, rv *rbdVolume, isStaticVol bool,
+	ctx context.Context, cr util.Credentials, rv *rbdVolume, isStaticVol bool,
 ) error {
 	if isStaticVol {
 		return nil
@@ -488,7 +488,7 @@ func (ns *NodeServer) setUserIdMapping(
 
 	nodeId := ns.Driver.GetNodeID()
 	metadataKey := GetUserIDMappingKey(rv.VolID, nodeId)
-	err := rv.SetMetadata(metadataKey, cr.ID)
+	err := rv.SetMetadata(metadataKey, cr.ID())
 	if err != nil {
 		return fmt.Errorf("failed to set client address for %s: %w", rv, err)
 	}
@@ -505,7 +505,7 @@ func (ns *NodeServer) setUserIdMapping(
 // this function does nothing.
 func (ns *NodeServer) setClientAddress(
 	ctx context.Context,
-	cr *util.Credentials,
+	cr util.Credentials,
 	rv *rbdVolume,
 	isStaticVol bool,
 ) error {
@@ -553,7 +553,7 @@ func (ns *NodeServer) setClientAddress(
 func (ns *NodeServer) stageTransaction(
 	ctx context.Context,
 	req *csi.NodeStageVolumeRequest,
-	cr *util.Credentials,
+	cr util.Credentials,
 	volOptions *rbdVolume,
 	staticVol bool,
 ) (*stageTransaction, error) {
@@ -1000,7 +1000,7 @@ func (ns *NodeServer) applyCgroupQoSIfConfigured(
 
 		return nil
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	// Initialize volume to access metadata.
 	isStaticVol := parseBoolOption(ctx, req.GetVolumeContext(), staticVol, false)
@@ -1052,7 +1052,7 @@ func (ns *NodeServer) applyCgroupQoSIfConfigured(
 func (ns *NodeServer) getNodePublishCredentials(
 	ctx context.Context,
 	req *csi.NodePublishVolumeRequest,
-) (*util.Credentials, error) {
+) (util.Credentials, error) {
 	// Try to get secret from req.GetSecrets() first (passed from StorageClass).
 	secrets := req.GetSecrets()
 	if len(secrets) > 0 {
@@ -1881,7 +1881,7 @@ func (ns *NodeServer) blockNodeGetVolumeStats(
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to create credentials from secrets: %v", err)
 	}
-	defer credentials.DeleteCredentials()
+	defer credentials.Destroy()
 
 	rv, err := GenVolFromVolID(ctx, volumeId, credentials, secrets)
 	if err != nil {

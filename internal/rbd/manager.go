@@ -40,7 +40,7 @@ type rbdManager struct {
 	secrets map[string]string
 
 	// creds are the cached credentials, will be freed on Destroy()
-	creds *util.Credentials
+	creds util.Credentials
 	// vgJournal is the journal that is used during opetations, it will be freed on Destroy().
 	vgJournal journal.VolumeGroupJournal
 }
@@ -57,7 +57,7 @@ func NewManager(driverInstance string, parameters, secrets map[string]string) ty
 
 func (mgr *rbdManager) Destroy(ctx context.Context) {
 	if mgr.creds != nil {
-		mgr.creds.DeleteCredentials()
+		mgr.creds.Destroy()
 		mgr.creds = nil
 	}
 
@@ -616,7 +616,7 @@ func (mgr *rbdManager) VolumesInSameGroup(ctx context.Context, volumes []types.V
 }
 
 // getCredentials sets up credentials and connects to the journal.
-func (mgr *rbdManager) getCredentials() (*util.Credentials, error) {
+func (mgr *rbdManager) getCredentials() (util.Credentials, error) {
 	if mgr.creds != nil {
 		return mgr.creds, nil
 	}

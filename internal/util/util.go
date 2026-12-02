@@ -200,7 +200,7 @@ func ValidateDriverName(driverName string) error {
 func GenerateVolID(
 	ctx context.Context,
 	monitors string,
-	cr *Credentials,
+	cr Credentials,
 	locationID int64,
 	pool, clusterID, objUUID string,
 ) (string, error) {

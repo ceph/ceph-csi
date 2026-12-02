@@ -61,7 +61,7 @@ func GetVolumeGroup(
 	ctx context.Context,
 	id string,
 	csiDriver string,
-	creds *util.Credentials,
+	creds util.Credentials,
 	volumeResolver types.VolumeResolver,
 ) (types.VolumeGroup, error) {
 	vg := &volumeGroup{}
@@ -328,7 +328,7 @@ func (vg *volumeGroup) ListVolumes(ctx context.Context) ([]types.Volume, error) 
 // CreateSnapshots makes consistent snapshots of all the volumes in the volume group.
 func (vg *volumeGroup) CreateSnapshots(
 	ctx context.Context,
-	cr *util.Credentials,
+	cr util.Credentials,
 	name string,
 ) ([]types.Snapshot, error) {
 	group, err := vg.GetName(ctx)

@@ -49,7 +49,7 @@ type commonVolumeGroup struct {
 	clusterID  string
 	objectUUID string
 
-	credentials *util.Credentials
+	credentials util.Credentials
 
 	// temporary connection attributes
 	conn  *util.ClusterConnection
@@ -154,7 +154,7 @@ func (cvg *commonVolumeGroup) initCommonVolumeGroup(
 	ctx context.Context,
 	id string,
 	csiDriver string,
-	creds *util.Credentials,
+	creds util.Credentials,
 ) error {
 	var volumeGroupGenerationError error
 	csiID := util.CSIIdentifier{}
@@ -209,7 +209,7 @@ func (cvg *commonVolumeGroup) Destroy(ctx context.Context) {
 	}
 
 	if cvg.credentials != nil {
-		// credentials should only be removed with DeleteCredentials()
+		// credentials should only be removed with Destroy()
 		// by the caller that allocated them
 		cvg.credentials = nil
 	}

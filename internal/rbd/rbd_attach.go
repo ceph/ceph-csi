@@ -341,7 +341,7 @@ func (ns *NodeServer) getMapOptions(req *csi.NodeStageVolumeRequest, rv *rbdVolu
 	return nil
 }
 
-func attachRBDImage(ctx context.Context, volOptions *rbdVolume, device string, cr *util.Credentials) (string, error) {
+func attachRBDImage(ctx context.Context, volOptions *rbdVolume, device string, cr util.Credentials) (string, error) {
 	var err error
 
 	image := volOptions.RbdImageName
@@ -429,16 +429,16 @@ func appendRbdNbdCliOptions(cmdArgs []string, userOptions, cookie string) []stri
 	return cmdArgs
 }
 
-func createPath(ctx context.Context, volOpt *rbdVolume, device string, cr *util.Credentials) (string, error) {
+func createPath(ctx context.Context, volOpt *rbdVolume, device string, cr util.Credentials) (string, error) {
 	isNbd := false
 	imagePath := volOpt.String()
 
 	log.TraceLog(ctx, "rbd: map mon %s", volOpt.Monitors)
 
 	mapArgs := []string{
-		"--id", cr.ID,
+		"--id", cr.ID(),
 		"-m", volOpt.Monitors,
-		"--keyfile=" + cr.KeyFile,
+		"--keyfile=" + cr.KeyFile(),
 	}
 
 	// Choose access protocol

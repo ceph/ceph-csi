@@ -137,7 +137,7 @@ func (r *ReconcilePersistentVolume) reconcilePV(ctx context.Context, obj runtime
 
 		return err
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	// Determine PV type from volume attributes and dispatch accordingly.
 	// CephFS PVs always have "fsName" in their volume attributes (required
@@ -314,8 +314,8 @@ func (r *ReconcilePersistentVolume) getCredentials(
 	ctx context.Context,
 	name,
 	namespace string,
-) (*util.Credentials, error) {
-	var cr *util.Credentials
+) (util.Credentials, error) {
+	var cr util.Credentials
 
 	if name == "" || namespace == "" {
 		errStr := "secret name or secret namespace is empty"
