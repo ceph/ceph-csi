@@ -441,7 +441,7 @@ func (ns *cephfsNodeServer) setUserIdMapping(
 	conn := volOptions.GetConnection()
 	subvolumeClient := core.NewSubVolume(conn, &volOptions.SubVolume, volOptions.ClusterID, "")
 	metadataKey := core.GetUserIDMappingKey(volumeId, ns.Driver.GetNodeID())
-	params := map[string]string{metadataKey: conn.Creds.ID()}
+	params := map[string]string{metadataKey: conn.Creds().ID()}
 
 	if volOptions.BackingSnapshot {
 		cr, err := util.NewAdminCredentials(secrets)

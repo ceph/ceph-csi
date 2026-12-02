@@ -37,7 +37,7 @@ func (rv *rbdVolume) RepairResyncedImageID(ctx context.Context, ready bool) erro
 	if !ready {
 		return nil
 	}
-	j, err := volJournal.Connect(rv.Monitors, rv.RadosNamespace, rv.conn.Creds)
+	j, err := volJournal.Connect(rv.Monitors, rv.RadosNamespace, rv.conn.Creds())
 	if err != nil {
 		return err
 	}

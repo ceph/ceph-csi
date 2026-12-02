@@ -187,7 +187,7 @@ func (rbdSnap *rbdSnapshot) ToCSI(ctx context.Context) (*csi.Snapshot, error) {
 func (rbdSnap *rbdSnapshot) Delete(ctx context.Context) error {
 	rbdVol := rbdSnap.toVolume()
 
-	err := rbdVol.Connect(rbdSnap.conn.Creds)
+	err := rbdVol.Connect(rbdSnap.conn.Creds())
 	if err != nil {
 		return err
 	}
@@ -203,7 +203,7 @@ func (rbdSnap *rbdSnapshot) Delete(ctx context.Context) error {
 		return err
 	}
 
-	err = undoSnapReservation(ctx, rbdSnap, rbdSnap.conn.Creds)
+	err = undoSnapReservation(ctx, rbdSnap, rbdSnap.conn.Creds())
 	if err != nil {
 		log.ErrorLog(ctx, "failed to remove reservation for snapname (%s) with backing snap (%s) on image (%s) (%s)",
 			rbdSnap.RequestName, rbdSnap.RbdSnapName, rbdSnap.RbdImageName, err)

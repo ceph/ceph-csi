@@ -555,7 +555,7 @@ func SetSubVolCSIMetadata(
 		return fmt.Errorf("failed to fetch subvolumegroup using clusterID (%s): %w", vi.ClusterID, err)
 	}
 
-	conn := &util.ClusterConnection{}
+	conn := util.NewClusterConnection()
 	if err = conn.Connect(monitors, cr); err != nil {
 		return fmt.Errorf("failed to connect to cluster: %w", err)
 	}

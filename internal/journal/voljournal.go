@@ -265,13 +265,13 @@ type Connection struct {
 	monitors string
 	cr       util.Credentials
 	// cached cluster connection (required by go-ceph)
-	conn *util.ClusterConnection
+	conn util.ClusterConnection
 }
 
 // Connect establishes a new connection to a ceph cluster for journal metadata.
 func (cj *Config) Connect(monitors, namespace string, cr util.Credentials) (*Connection, error) {
 	cj.namespace = namespace
-	cc := &util.ClusterConnection{}
+	cc := util.NewClusterConnection()
 	if err := cc.Connect(monitors, cr); err != nil {
 		return nil, fmt.Errorf("failed to establish the connection: %w", err)
 	}

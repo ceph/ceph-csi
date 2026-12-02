@@ -239,7 +239,7 @@ func GetFenceClients(
 	}
 
 	// Get the cluster ID of the ceph cluster.
-	conn := &util.ClusterConnection{}
+	conn := util.NewClusterConnection()
 	err = conn.Connect(monitors, cr)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to connect to MONs %q: %s", monitors, err)
@@ -299,7 +299,7 @@ func GetFenceClients(
 // AutoBlocklistTime duration.
 func autoUnfenceClientOnMatch(
 	ctx context.Context,
-	conn *util.ClusterConnection,
+	conn util.ClusterConnection,
 	addr string,
 ) error {
 	blocklistAdmin, err := conn.GetOSDAdmin()

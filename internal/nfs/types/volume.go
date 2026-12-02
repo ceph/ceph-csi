@@ -85,7 +85,7 @@ type NFSVolume struct {
 	// TODO: drop in favor of a go-ceph connection
 	cr        util.Credentials
 	connected bool
-	conn      *util.ClusterConnection
+	conn      util.ClusterConnection
 }
 
 // NewNFSVolume create a new NFSVolume instance for the currently executing
@@ -104,7 +104,7 @@ func NewNFSVolume(ctx context.Context, volumeID string) (*NFSVolume, error) {
 		clusterID:  vi.ClusterID,
 		fscID:      vi.LocationID,
 		objectUUID: vi.ObjectUUID,
-		conn:       &util.ClusterConnection{},
+		conn:       util.NewClusterConnection(),
 	}, nil
 }
 

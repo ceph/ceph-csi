@@ -521,7 +521,7 @@ func (ns *NodeServer) setClientAddress(
 	}
 
 	// Get the cluster ID of the ceph cluster.
-	conn := &util.ClusterConnection{}
+	conn := util.NewClusterConnection()
 	err = conn.Connect(monitors, cr)
 	if err != nil {
 		return fmt.Errorf("failed to connect to MONs %s: %w", monitors, err)

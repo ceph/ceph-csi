@@ -264,7 +264,7 @@ func (rv *rbdVolume) Exists(ctx context.Context, parentVol *rbdVolume) (bool, er
 
 	kmsID, encryptionType := getEncryptionConfig(rv)
 
-	j, err := volJournal.Connect(rv.Monitors, rv.RadosNamespace, rv.conn.Creds)
+	j, err := volJournal.Connect(rv.Monitors, rv.RadosNamespace, rv.conn.Creds())
 	if err != nil {
 		return false, err
 	}
@@ -337,7 +337,7 @@ func (rv *rbdVolume) Exists(ctx context.Context, parentVol *rbdVolume) (bool, er
 	// TODO: We should also ensure image features and format is the same
 
 	// found a volume already available, process and return it!
-	rv.VolID, err = util.GenerateVolID(ctx, rv.Monitors, rv.conn.Creds, imageData.ImagePoolID, rv.Pool,
+	rv.VolID, err = util.GenerateVolID(ctx, rv.Monitors, rv.conn.Creds(), imageData.ImagePoolID, rv.Pool,
 		rv.ClusterID, rv.ReservedID)
 	if err != nil {
 		return false, err
