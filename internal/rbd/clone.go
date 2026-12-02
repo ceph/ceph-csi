@@ -149,7 +149,7 @@ func (rv *rbdVolume) generateTempClone() *rbdVolume {
 }
 
 func (rv *rbdVolume) createCloneFromImage(ctx context.Context, parentVol *rbdVolume) error {
-	j, err := volJournal.Connect(rv.Monitors, rv.RadosNamespace, rv.conn.Creds)
+	j, err := volJournal.Connect(rv.Monitors, rv.RadosNamespace, rv.conn.Creds())
 	if err != nil {
 		return status.Error(codes.Internal, err.Error())
 	}

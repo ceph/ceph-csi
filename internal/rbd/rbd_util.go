@@ -159,7 +159,7 @@ type rbdImage struct {
 	CreatedAt *time.Time
 
 	// conn is a connection to the Ceph cluster obtained from a ConnPool
-	conn *util.ClusterConnection
+	conn util.ClusterConnection
 	// an opened IOContext, call .openIoctx() before using
 	ioctx *rados.IOContext
 
@@ -410,7 +410,7 @@ func (ri *rbdImage) Connect(cr util.Credentials) error {
 		return nil
 	}
 
-	conn := &util.ClusterConnection{}
+	conn := util.NewClusterConnection()
 	if err := conn.Connect(ri.Monitors, cr); err != nil {
 		return err
 	}
@@ -1350,7 +1350,7 @@ func genSnapFromSnapID(
 // rbdSnapshot. example copying size from rbdVolume to rbdSnapshot.
 func updateSnapshotDetails(ctx context.Context, rbdSnap *rbdSnapshot) error {
 	vol := rbdSnap.toVolume()
-	err := vol.Connect(rbdSnap.conn.Creds)
+	err := vol.Connect(rbdSnap.conn.Creds())
 	if err != nil {
 		return err
 	}

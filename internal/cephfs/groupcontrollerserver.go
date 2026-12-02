@@ -573,7 +573,7 @@ func getFsNamesAndSubVolumeFromVolumeIDs(ctx context.Context,
 		}
 	}()
 	for k, v := range fm {
-		conn := &util.ClusterConnection{}
+		conn := util.NewClusterConnection()
 		if err = conn.Connect(v.monitors, cr); err != nil {
 			return nil, err
 		}

@@ -52,7 +52,7 @@ type commonVolumeGroup struct {
 	credentials util.Credentials
 
 	// temporary connection attributes
-	conn  *util.ClusterConnection
+	conn  util.ClusterConnection
 	ioctx *rados.IOContext
 
 	// required details to perform operations on the group
@@ -312,7 +312,7 @@ func (cvg *commonVolumeGroup) GetClusterID(ctx context.Context) (string, error) 
 // getConnection returns the ClusterConnection for the volume group if it
 // exists, otherwise it will open a new one.
 // Destroy should be used to close the ClusterConnection.
-func (cvg *commonVolumeGroup) getConnection(ctx context.Context) (*util.ClusterConnection, error) {
+func (cvg *commonVolumeGroup) getConnection(ctx context.Context) (util.ClusterConnection, error) {
 	if cvg.conn != nil {
 		return cvg.conn, nil
 	}
@@ -323,7 +323,7 @@ func (cvg *commonVolumeGroup) getConnection(ctx context.Context) (*util.ClusterC
 		return nil, errors.New("can not connect to cluster without credentials")
 	}
 
-	conn := &util.ClusterConnection{}
+	conn := util.NewClusterConnection()
 	err := conn.Connect(cvg.monitors, cvg.credentials)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to MONs %q: %w", cvg.monitors, err)

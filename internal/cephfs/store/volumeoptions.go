@@ -70,7 +70,7 @@ type VolumeOptions struct {
 	Owner string
 
 	// conn is a connection to the Ceph cluster obtained from a ConnPool
-	conn *util.ClusterConnection
+	conn util.ClusterConnection
 
 	ProvisionVolume bool `json:"provisionVolume"`
 	BackingSnapshot bool `json:"backingSnapshot"`
@@ -82,7 +82,7 @@ func (vo *VolumeOptions) Connect(cr util.Credentials) error {
 		return nil
 	}
 
-	conn := &util.ClusterConnection{}
+	conn := util.NewClusterConnection()
 	if err := conn.Connect(vo.Monitors, cr); err != nil {
 		return err
 	}
@@ -227,7 +227,7 @@ func GetClusterInformation(options map[string]string) (*cephcsi.ClusterInfo, err
 }
 
 // GetConnection returns the cluster connection.
-func (vo *VolumeOptions) GetConnection() *util.ClusterConnection {
+func (vo *VolumeOptions) GetConnection() util.ClusterConnection {
 	return vo.conn
 }
 

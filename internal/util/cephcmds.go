@@ -232,7 +232,7 @@ func GetPoolIDs(ctx context.Context, monitors, journalPool, imagePool string, cr
 // CreateObject creates the object name passed in and returns ErrObjectExists if the provided object
 // is already present in rados.
 func CreateObject(ctx context.Context, monitors string, cr Credentials, poolName, namespace, objectName string) error {
-	conn := ClusterConnection{}
+	conn := &clusterConnection{}
 	err := conn.Connect(monitors, cr)
 	if err != nil {
 		return err
@@ -268,7 +268,7 @@ func CreateObject(ctx context.Context, monitors string, cr Credentials, poolName
 // RemoveObject removes the entire omap name passed in and returns ErrObjectNotFound is provided omap
 // is not found in rados.
 func RemoveObject(ctx context.Context, monitors string, cr Credentials, poolName, namespace, oMapName string) error {
-	conn := ClusterConnection{}
+	conn := &clusterConnection{}
 	err := conn.Connect(monitors, cr)
 	if err != nil {
 		return err
@@ -303,7 +303,7 @@ func RemoveObject(ctx context.Context, monitors string, cr Credentials, poolName
 
 // AddCephBlocklist adds the IP to the Ceph blocklist.
 func AddCephBlocklist(ctx context.Context, monitors string, cr Credentials, ip string, useRange bool) error {
-	conn := ClusterConnection{}
+	conn := &clusterConnection{}
 	err := conn.Connect(monitors, cr)
 	if err != nil {
 		return fmt.Errorf("failed to connect to cluster: %w", err)
@@ -343,7 +343,7 @@ func AddCephBlocklist(ctx context.Context, monitors string, cr Credentials, ip s
 // RemoveCephBlocklist removes the IP from the Ceph blocklist.
 // The value of nonce is ignored if useRange is true.
 func RemoveCephBlocklist(ctx context.Context, monitors string, cr Credentials, ip, nonce string, useRange bool) error {
-	conn := ClusterConnection{}
+	conn := &clusterConnection{}
 	err := conn.Connect(monitors, cr)
 	if err != nil {
 		return fmt.Errorf("failed to connect to cluster: %w", err)
