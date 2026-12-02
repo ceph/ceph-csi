@@ -1,0 +1,43 @@
+ARG BASE_IMAGE="quay.io/rockylinux/rockylinux:10"
+FROM ${BASE_IMAGE}
+
+ARG GOROOT=/usr/local/go
+ARG GOARCH
+
+ENV GOPATH=/go \
+ GOROOT=${GOROOT} \
+ GO111MODULE=on
+
+ENV PATH="${GOROOT}/bin:${GOPATH}/bin:${PATH}"
+
+COPY build.env /
+
+RUN source /build.env \
+    && \
+    ( test -n "${GOARCH}" && exit 0; echo -e "\n\nMissing GOARCH argument for building image, install Golang or run: make containerized-build GOARCH=amd64\n\n"; exit 1 ) \
+    && mkdir -p ${GOROOT} \
+    && curl -L https://go.dev/dl/go${GOLANG_VERSION}.linux-${GOARCH}.tar.gz | tar xzf - -C ${GOROOT} --strip-components=1 \
+    && go version \
+    && true
+
+# other/conflicting versions of protobuf get installed as dependency
+RUN dnf -y remove protobuf
+
+RUN source /build.env \
+    && rpm -ivh ${CEPH_RELEASE_RPM} \
+    && dnf -y install epel-release \
+    && dnf -y --nobest update \
+    && dnf -y install --enablerepo=crb \
+	git \
+	make \
+	gcc \
+	librados-devel \
+	libcephfs-devel \
+	librbd-devel \
+	python3-pip \
+    && pip install mkdocs-material==${MKDOCS_MATERIAL} \
+    && dnf clean all \
+    && rm -rf /var/cache/dnf /var/cache/yum \
+    && true
+
+WORKDIR "/go/src/github.com/ceph/ceph-csi"
