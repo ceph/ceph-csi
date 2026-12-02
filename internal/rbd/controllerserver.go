@@ -226,7 +226,7 @@ func unrecognizedKeys(params map[string]string, known []string) []string {
 func (cs *ControllerServer) parseVolCreateRequest(
 	ctx context.Context,
 	req *csi.CreateVolumeRequest,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*rbdVolume, error) {
 	// TODO (sbezverk) Last check for not exceeding total storage capacity
 
@@ -449,7 +449,7 @@ func (cs *ControllerServer) CreateVolume(
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 	rbdVol, err := cs.parseVolCreateRequest(ctx, req, cr)
 	if err != nil {
 		return nil, err
@@ -540,7 +540,7 @@ func flattenParentImage(
 	ctx context.Context,
 	rbdVol *rbdVolume,
 	rbdSnap *rbdSnapshot,
-	cr *util.Credentials,
+	cr util.Credentials,
 	isReaderOnly bool,
 ) error {
 	// flatten the image's parent before the reservation to avoid
@@ -725,7 +725,7 @@ func (cs *ControllerServer) repairExistingVolume(ctx context.Context, req *csi.C
 // the temporary cloned images and return ABORT error message. If the snapshots
 // are more than the `minSnapshotOnImage` Add a task to flatten all the
 // temporary cloned images.
-func flattenTemporaryClonedImages(ctx context.Context, rbdVol *rbdVolume, cr *util.Credentials) error {
+func flattenTemporaryClonedImages(ctx context.Context, rbdVol *rbdVolume, cr util.Credentials) error {
 	snapAndChildrenInfo, err := rbdVol.listSnapAndChildren()
 	if err != nil {
 		if errors.Is(err, rbderrors.ErrImageNotFound) {
@@ -817,7 +817,7 @@ func flattenTemporaryClonedImages(ctx context.Context, rbdVol *rbdVolume, cr *ut
 
 func (cs *ControllerServer) createVolumeFromSnapshot(
 	ctx context.Context,
-	cr *util.Credentials,
+	cr util.Credentials,
 	secrets map[string]string,
 	rbdVol *rbdVolume,
 	snapshotID string,
@@ -899,7 +899,7 @@ func (cs *ControllerServer) createVolumeFromSnapshot(
 
 func (cs *ControllerServer) createBackingImage(
 	ctx context.Context,
-	cr *util.Credentials,
+	cr util.Credentials,
 	secrets map[string]string,
 	rbdVol, parentVol *rbdVolume,
 	rbdSnap *rbdSnapshot,
@@ -985,7 +985,7 @@ func (cs *ControllerServer) createBackingImage(
 func checkContentSource(
 	ctx context.Context,
 	req *csi.CreateVolumeRequest,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*rbdVolume, *rbdSnapshot, error) {
 	if req.GetVolumeContentSource() == nil {
 		return nil, nil, nil
@@ -1055,7 +1055,7 @@ func (cs *ControllerServer) checkErrAndUndoReserve(
 	ctx context.Context,
 	err error,
 	volumeID string,
-	rbdVol *rbdVolume, cr *util.Credentials,
+	rbdVol *rbdVolume, cr util.Credentials,
 ) (*csi.DeleteVolumeResponse, error) {
 	if errors.Is(err, util.ErrPoolNotFound) {
 		log.WarningLog(ctx, "failed to get backend volume for %s: %v", volumeID, err)
@@ -1141,7 +1141,7 @@ func (cs *ControllerServer) DeleteVolume(
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	if acquired := cs.VolumeLocks.TryAcquire(volumeID); !acquired {
 		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, volumeID)
@@ -1192,7 +1192,7 @@ func (cs *ControllerServer) DeleteVolume(
 
 // cleanupRBDImage removes the rbd image and OMAP metadata associated with it.
 func cleanupRBDImage(ctx context.Context,
-	rbdVol *rbdVolume, cr *util.Credentials,
+	rbdVol *rbdVolume, cr util.Credentials,
 ) (*csi.DeleteVolumeResponse, error) {
 	rm, err := rbdVol.ToMirror()
 	if err != nil {
@@ -1320,7 +1320,7 @@ func (cs *ControllerServer) CreateSnapshot(
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	// Fetch source volume information
 	rbdVol, err := GenVolFromVolID(ctx, req.GetSourceVolumeId(), cr, req.GetSecrets())
@@ -1463,7 +1463,7 @@ func cloneFromSnapshot(
 	ctx context.Context,
 	rbdVol *rbdVolume,
 	rbdSnap *rbdSnapshot,
-	cr *util.Credentials,
+	cr util.Credentials,
 	parameters map[string]string,
 ) (*csi.CreateSnapshotResponse, error) {
 	vol := rbdSnap.toVolume()
@@ -1547,7 +1547,7 @@ func (cs *ControllerServer) doSnapshotClone(
 	ctx context.Context,
 	parentVol *rbdVolume,
 	rbdSnap *rbdSnapshot,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*rbdVolume, error) {
 	// generate cloned volume details from snapshot
 	cloneRbd := rbdSnap.toVolume()
@@ -1643,7 +1643,7 @@ func (cs *ControllerServer) DeleteSnapshot(
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	snapshotID := req.GetSnapshotId()
 	if snapshotID == "" {
@@ -1734,7 +1734,7 @@ func (cs *ControllerServer) DeleteSnapshot(
 
 // cleanUpImageAndSnapReservation cleans up the image from the trash and
 // snapshot reservation in rados OMAP.
-func cleanUpImageAndSnapReservation(ctx context.Context, rbdSnap *rbdSnapshot, cr *util.Credentials) error {
+func cleanUpImageAndSnapReservation(ctx context.Context, rbdSnap *rbdSnapshot, cr util.Credentials) error {
 	rbdVol := rbdSnap.toVolume()
 	err := rbdVol.Connect(cr)
 	if err != nil {
@@ -1794,7 +1794,7 @@ func (cs *ControllerServer) ControllerExpandVolume(
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 	rbdVol, err := genVolFromVolIDWithMigration(ctx, volID, cr, req.GetSecrets())
 	if err != nil {
 		switch {
@@ -1906,7 +1906,7 @@ func (cs *ControllerServer) getServiceAccountRestriction(
 		return "", status.Errorf(codes.InvalidArgument,
 			"failed to create credentials for volume %s: %v", volumeID, err)
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	rv, err := GenVolFromVolID(ctx, volumeID, cr, secrets)
 	if err != nil {
@@ -1970,7 +1970,7 @@ func (cs *ControllerServer) ControllerUnpublishVolume(
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to create credentials from secrets: %v", err)
 	}
-	defer credentials.DeleteCredentials()
+	defer credentials.Destroy()
 
 	rv, err := GenVolFromVolID(ctx, volumeId, credentials, secrets)
 	if err != nil {
@@ -2169,7 +2169,7 @@ func (cs *ControllerServer) ControllerModifyVolume(
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 	rbdVol, err := genVolFromVolIDWithMigration(ctx, volID, cr, req.GetSecrets())
 	if err != nil {
 		switch {

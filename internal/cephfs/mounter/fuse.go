@@ -47,12 +47,12 @@ var (
 
 type FuseMounter struct{}
 
-func mountFuse(ctx context.Context, mountPoint string, cr *util.Credentials, volOptions *store.VolumeOptions) error {
+func mountFuse(ctx context.Context, mountPoint string, cr util.Credentials, volOptions *store.VolumeOptions) error {
 	args := []string{
 		mountPoint,
 		"-m", volOptions.Monitors,
 		"-c", util.CephConfigPath,
-		"-n", cephEntityClientPrefix + cr.ID, "--keyfile=" + cr.KeyFile,
+		"-n", cephEntityClientPrefix + cr.ID(), "--keyfile=" + cr.KeyFile(),
 		"-r", volOptions.RootPath,
 	}
 
@@ -108,7 +108,7 @@ func mountFuse(ctx context.Context, mountPoint string, cr *util.Credentials, vol
 func (m *FuseMounter) Mount(
 	ctx context.Context,
 	mountPoint string,
-	cr *util.Credentials,
+	cr util.Credentials,
 	volOptions *store.VolumeOptions,
 ) error {
 	if err := util.CreateMountPoint(mountPoint); err != nil {

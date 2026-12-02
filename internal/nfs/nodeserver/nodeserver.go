@@ -390,7 +390,7 @@ func getServerFromVolume(ctx context.Context, req *csi.NodePublishVolumeRequest)
 		// invalid secrets, continue as if not set in metadata
 		return "", nil
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	nfsVolume, err := nfs.NewNFSVolume(ctx, req.GetVolumeId())
 	if err != nil {

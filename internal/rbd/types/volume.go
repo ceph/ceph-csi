@@ -27,12 +27,12 @@ import (
 
 type snapshottableVolume interface {
 	// NewSnapshotByID creates a new Snapshot object based on the details of the Volume.
-	NewSnapshotByID(ctx context.Context, cr *util.Credentials, name string, id uint64) (Snapshot, error)
+	NewSnapshotByID(ctx context.Context, cr util.Credentials, name string, id uint64) (Snapshot, error)
 
 	// PrepareVolumeForSnapshot prepares the volume for snapshot by
 	// checking snapshots limit and clone depth limit and flatten it
 	// if required.
-	PrepareVolumeForSnapshot(ctx context.Context, cr *util.Credentials) error
+	PrepareVolumeForSnapshot(ctx context.Context, cr util.Credentials) error
 }
 
 type csiAddonsVolume interface {

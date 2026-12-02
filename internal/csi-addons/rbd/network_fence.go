@@ -74,7 +74,7 @@ func (fcs *FenceControllerServer) FenceClusterNetwork(
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	nwFence, err := nf.NewNetworkFence(ctx, cr, req.GetCidrs(), req.GetParameters())
 	if err != nil {
@@ -103,7 +103,7 @@ func (fcs *FenceControllerServer) UnfenceClusterNetwork(
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	nwFence, err := nf.NewNetworkFence(ctx, cr, req.GetCidrs(), req.GetParameters())
 	if err != nil {

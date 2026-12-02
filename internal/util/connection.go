@@ -34,7 +34,7 @@ type ClusterConnection struct {
 
 	// FIXME: temporary reference for credentials. Remove this when go-ceph
 	// is used for operations.
-	Creds *Credentials
+	Creds Credentials
 
 	discardOnZeroedWriteSameDisabled bool
 }
@@ -53,9 +53,9 @@ var (
 )
 
 // rbdVol.Connect() connects to the Ceph cluster and sets rbdVol.conn for further usage.
-func (cc *ClusterConnection) Connect(monitors string, cr *Credentials) error {
+func (cc *ClusterConnection) Connect(monitors string, cr Credentials) error {
 	if cc.conn == nil {
-		conn, err := connPool.Get(monitors, cr.ID, cr.KeyFile)
+		conn, err := connPool.Get(monitors, cr.ID(), cr.KeyFile())
 		if err != nil {
 			return fmt.Errorf("failed to get connection: %w", err)
 		}

@@ -219,7 +219,7 @@ func undoSnapshotCloning(
 	parentVol *rbdVolume,
 	rbdSnap *rbdSnapshot,
 	cloneVol *rbdVolume,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) error {
 	err := cleanUpSnapshot(ctx, parentVol, rbdSnap, cloneVol)
 	if err != nil {
@@ -245,7 +245,7 @@ func undoSnapshotCloning(
 //nolint:gocyclo,cyclop // TODO: reduce complexity.
 func (rv *rbdVolume) NewSnapshotByID(
 	ctx context.Context,
-	cr *util.Credentials,
+	cr util.Credentials,
 	name string,
 	id uint64,
 ) (types.Snapshot, error) {
@@ -377,7 +377,7 @@ func (rv *rbdVolume) NewSnapshotByID(
 	return snap, nil
 }
 
-func (rbdSnap *rbdSnapshot) SetVolumeGroup(ctx context.Context, cr *util.Credentials, groupID string) error {
+func (rbdSnap *rbdSnapshot) SetVolumeGroup(ctx context.Context, cr util.Credentials, groupID string) error {
 	vi := util.CSIIdentifier{}
 	err := vi.DecomposeCSIID(rbdSnap.VolID)
 	if err != nil {

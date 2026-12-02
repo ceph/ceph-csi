@@ -101,7 +101,7 @@ func LoadAvailableMounters(conf *util.Config) error {
 }
 
 type VolumeMounter interface {
-	Mount(ctx context.Context, mountPoint string, cr *util.Credentials, volOptions *store.VolumeOptions) error
+	Mount(ctx context.Context, mountPoint string, cr util.Credentials, volOptions *store.VolumeOptions) error
 	Name() string
 }
 

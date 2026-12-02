@@ -83,7 +83,7 @@ type NFSVolume struct {
 	exportName string
 
 	// TODO: drop in favor of a go-ceph connection
-	cr        *util.Credentials
+	cr        util.Credentials
 	connected bool
 	conn      *util.ClusterConnection
 }
@@ -116,7 +116,7 @@ func (nv *NFSVolume) String() string {
 // Connect fetches cluster connection details (like MONs) and connects to the
 // Ceph cluster. This uses go-ceph, so after Connect(), Destroy() should be
 // called to cleanup resources.
-func (nv *NFSVolume) Connect(cr *util.Credentials) error {
+func (nv *NFSVolume) Connect(cr util.Credentials) error {
 	if nv.connected {
 		return nil
 	}
@@ -378,8 +378,8 @@ func (nv *NFSVolume) resolveExportName() error {
 // passing the parameters to this function.
 func (nv *NFSVolume) createExportCommand(nfsCluster, fs, export, path string) []string {
 	return []string{
-		"--id", nv.cr.ID,
-		"--keyfile=" + nv.cr.KeyFile,
+		"--id", nv.cr.ID(),
+		"--keyfile=" + nv.cr.KeyFile(),
 		"-m", nv.mons,
 		"nfs",
 		"export",
@@ -397,8 +397,8 @@ func (nv *NFSVolume) createExportCommand(nfsCluster, fs, export, path string) []
 // newer releases use "rm".
 func (nv *NFSVolume) deleteExportCommand(cmd, nfsCluster string) []string {
 	return []string{
-		"--id", nv.cr.ID,
-		"--keyfile=" + nv.cr.KeyFile,
+		"--id", nv.cr.ID(),
+		"--keyfile=" + nv.cr.KeyFile(),
 		"-m", nv.mons,
 		"nfs",
 		"export",

@@ -66,7 +66,7 @@ func (ns *NodeServer) setupDHCHAPAuth(
 		if err != nil {
 			return fmt.Errorf("failed to get user credentials: %w", err)
 		}
-		defer cr.DeleteCredentials()
+		defer cr.Destroy()
 
 		rbdVol, err := rbdutil.GenVolFromVolID(ctx, volumeID, cr, secrets)
 		defer rbdVol.Destroy(ctx)
