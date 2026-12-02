@@ -4699,7 +4699,7 @@ var _ = Describe("RBD", func() {
 			},
 		)
 
-		It("repair fast-diff features of intermediate parent images, including in trash", Label("acceptance"), func() {
+		It("repair fast-diff features of intermediate parent images, including in trash", func() {
 			// krbd maps the parent of a clone too, and refuses parents with
 			// features it does not support
 			if !kernel.CheckKernelSupport(kernelRelease, fastDiffSupport) {
