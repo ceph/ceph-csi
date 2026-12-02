@@ -33,6 +33,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	v1 "k8s.io/api/core/v1"
+	apierrs "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/kubernetes/test/e2e/framework"
@@ -173,14 +174,13 @@ func registerVaultTLSTests(f *framework.Framework) {
 			}
 			err := deleteResource(rbdExamplePath + "storageclass.yaml")
 			Expect(err).NotTo(HaveOccurred())
-			DeferCleanup(func() error {
+			// Restore before suite teardown, which deletes the default StorageClass.
+			defer func() {
 				err := deleteResource(rbdExamplePath + "storageclass.yaml")
-				if err != nil {
-					return err
-				}
-
-				return createRBDStorageClass(f.ClientSet, f, defaultSCName, nil, nil, deletePolicy)
-			})
+				Expect(err).NotTo(HaveOccurred())
+				err = createRBDStorageClass(f.ClientSet, f, defaultSCName, nil, nil, deletePolicy)
+				Expect(err).NotTo(HaveOccurred())
+			}()
 			err = createRBDStorageClass(f.ClientSet, f, defaultSCName, nil,
 				map[string]string{vaultEncryptedOption: strconv.FormatBool(true), vaultKMSIDOption: tc.kmsID}, deletePolicy)
 			Expect(err).NotTo(HaveOccurred())
@@ -202,14 +202,25 @@ func addVaultLegacyCA(f *framework.Framework) {
 		_, err = f.ClientSet.CoreV1().Secrets(cephCSINamespace).Update(context.TODO(), secret, metav1.UpdateOptions{})
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() error {
-			secret, err := f.ClientSet.CoreV1().Secrets(cephCSINamespace).Get(context.TODO(), name, metav1.GetOptions{})
-			if err != nil {
-				return err
-			}
-			delete(secret.Data, vaultLegacyCAKey)
-			_, err = f.ClientSet.CoreV1().Secrets(cephCSINamespace).Update(context.TODO(), secret, metav1.UpdateOptions{})
-
-			return err
+			return removeVaultLegacyCA(f.ClientSet, cephCSINamespace, name)
 		})
 	}
+}
+
+func removeVaultLegacyCA(c kubernetes.Interface, ns, name string) error {
+	// Suite teardown may already have deleted the credential Secret.
+	secret, err := c.CoreV1().Secrets(ns).Get(context.TODO(), name, metav1.GetOptions{})
+	if apierrs.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	delete(secret.Data, vaultLegacyCAKey)
+	_, err = c.CoreV1().Secrets(ns).Update(context.TODO(), secret, metav1.UpdateOptions{})
+	if apierrs.IsNotFound(err) {
+		return nil
+	}
+
+	return err
 }
