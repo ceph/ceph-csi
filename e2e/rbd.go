@@ -4268,6 +4268,12 @@ var _ = Describe("RBD", func() {
 			}
 		})
 
+		It("flatten children in different pools and namespaces", Label("rbd-child-flatten", "acceptance"), func() {
+			withRBDChildFlattenLimits(f, func() {
+				validateChildFlattenLocations(f)
+			})
+		})
+
 		It("create rbd clones in different pool", func() {
 			clonePool := "clone-test"
 			// create pool for clones
