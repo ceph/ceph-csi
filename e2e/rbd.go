@@ -4223,7 +4223,7 @@ var _ = Describe("RBD", func() {
 			}
 		})
 
-		It("flatten children in different pools and namespaces", Label("rbd-child-flatten"), func() {
+		It("flatten children in different pools and namespaces", Label("rbd-child-flatten", "acceptance"), func() {
 			withRBDChildFlattenLimits(f, func() {
 				validateChildFlattenLocations(f)
 			})
