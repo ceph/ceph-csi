@@ -438,6 +438,16 @@ func reserveSnap(ctx context.Context, rbdSnap *rbdSnapshot, rbdVol *rbdVolume, c
 		return err
 	}
 
+	// Persist the exact CSI volume handle of the source volume. Rebuilding the
+	// snapshot from the journal later cannot derive this handle from the source
+	// image name, so it must be stored at creation time.
+	if rbdSnap.SourceVolumeID != "" {
+		err = j.StoreSourceVolumeID(ctx, rbdSnap.JournalPool, rbdSnap.ReservedID, rbdSnap.SourceVolumeID)
+		if err != nil {
+			return err
+		}
+	}
+
 	rbdSnap.VolID, err = util.GenerateVolID(ctx, rbdSnap.Monitors, cr, imagePoolID, rbdSnap.Pool,
 		rbdSnap.ClusterID, rbdSnap.ReservedID)
 	if err != nil {
