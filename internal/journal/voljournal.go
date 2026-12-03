@@ -156,6 +156,11 @@ type Config struct {
 	// for which the snapshot was created
 	cephSnapSourceKey string
 
+	// sourceVolumeIDKey is the key in the per-snapshot object map that stores
+	// the exact CSI volume handle of the source volume. It is optional, as
+	// snapshots created by older versions do not have this key set.
+	sourceVolumeIDKey string
+
 	// namespace in which the RADOS objects are stored, default is no namespace
 	namespace string
 
@@ -208,6 +213,7 @@ func NewCSISnapshotJournal(suffix string) *Config {
 		csiImageKey:             "csi.imagename",
 		csiJournalPool:          "csi.journalpool",
 		cephSnapSourceKey:       "csi.source",
+		sourceVolumeIDKey:       "csi.sourcevolumeid",
 		namespace:               "",
 		csiImageIDKey:           "csi.imageid",
 		csiGroupIDKey:           "csi.groupid",
@@ -766,6 +772,7 @@ type ImageAttributes struct {
 	GroupID           string                // Contains the group id of the image
 	JournalPoolID     int64                 // Pool ID of the CSI journal pool, stored in big endian format (on-disk data)
 	BackingSnapshotID string                // ID of the snapshot on which the CephFS snapshot-backed volume is based
+	SourceVolumeID    string                // Exact CSI volume handle of the source volume, if it is a snapshot
 }
 
 // GetImageAttributes fetches all keys and their values, from a UUID directory, returning ImageAttributes structure.
@@ -798,6 +805,11 @@ func (conn *Connection) GetImageAttributes(
 		cj.backingSnapshotIDKey,
 		cj.csiGroupIDKey,
 	}
+	// The source volume handle is only stored for snapshots. Older snapshots
+	// do not have the key, and reading them must not fail.
+	if cj.sourceVolumeIDKey != "" {
+		fetchKeys = append(fetchKeys, cj.sourceVolumeIDKey)
+	}
 	values, err := getOMapValuesByKeys(
 		ctx, conn, pool, cj.namespace, cj.cephUUIDDirectoryPrefix+objectUUID,
 		fetchKeys)
@@ -826,6 +838,7 @@ func (conn *Connection) GetImageAttributes(
 	imageAttributes.ImageID = values[cj.csiImageIDKey]
 	imageAttributes.BackingSnapshotID = values[cj.backingSnapshotIDKey]
 	imageAttributes.GroupID = values[cj.csiGroupIDKey]
+	imageAttributes.SourceVolumeID = values[cj.sourceVolumeIDKey]
 
 	// image key was added at a later point, so not all volumes will have this
 	// key set when ceph-csi was upgraded
@@ -868,6 +881,25 @@ func (conn *Connection) StoreImageID(ctx context.Context, pool, reservedUUID, im
 		map[string]string{conn.config.csiImageIDKey: imageID})
 	if err != nil {
 		return err
+	}
+
+	return nil
+}
+
+// StoreSourceVolumeID stores the CSI volume handle of the source volume for a
+// snapshot in omap. This is only supported by the snapshot journal.
+func (conn *Connection) StoreSourceVolumeID(
+	ctx context.Context,
+	pool, reservedUUID, sourceVolumeID string,
+) error {
+	if conn.config.sourceVolumeIDKey == "" {
+		return errors.New("invalid request, sourceVolumeIDKey is nil")
+	}
+
+	err := setOMapKeys(ctx, conn, pool, conn.config.namespace, conn.config.cephUUIDDirectoryPrefix+reservedUUID,
+		map[string]string{conn.config.sourceVolumeIDKey: sourceVolumeID})
+	if err != nil {
+		return fmt.Errorf("failed to store source volume ID: %w", err)
 	}
 
 	return nil
