@@ -1019,6 +1019,15 @@ func (ns *NodeServer) applyCgroupQoSIfConfigured(
 	}
 	defer rv.Destroy(ctx)
 
+	// static volumes are not connected yet, the image metadata can not be
+	// read without a connection.
+	err = rv.Connect(cr)
+	if err != nil {
+		log.WarningLog(ctx, "failed to connect to volume %s for cgroup QoS, skipping: %v", rv, err)
+
+		return nil
+	}
+
 	qos, err := rv.getCgroupQoSForDevice(ctx, devicePath)
 	if err != nil {
 		return err
