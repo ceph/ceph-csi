@@ -19,6 +19,17 @@
   explicitly (the chart cannot read the external ConfigMap). Users who still
   need host PID (including `netNamespaceFilePath`) must set `hostPID: true`
   and, on OpenShift, `allowHostPID: true` themselves.
+- RBD and NVMe-oF: Ceph-CSI now explicitly adds `errors=remount-ro` to the mount
+  options of ext4 filesystems. Without an `errors=` option, ext4 uses the error
+  behavior stored in the superblock, which `mke2fs` sets to `continue` by
+  default. When ext4 detects an error in the filesystem, for example a directory
+  block that fails its checksum, the filesystem is now remounted read-only so
+  that the workload does not keep writing to a damaged filesystem. The new
+  default applies to new and existing volumes the next time they are staged on a
+  node. Workloads that need the previous behavior can set `errors=continue` in
+  the `mountOptions` of the StorageClass for new PVs, and in the
+  `spec.mountOptions` of existing PVs, because the `mountOptions` of a
+  StorageClass are only copied into PVs when they are created.
 
 ## Features
 
