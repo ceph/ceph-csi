@@ -237,6 +237,147 @@ func validateRBDStaticPV(f *framework.Framework, appPath string, isBlock, checkI
 	return err
 }
 
+// validateRBDStaticPVCgroupQoS sets cgroup QoS limits as metadata on a static
+// RBD image and validates that they are applied to the io.max of the app pod.
+func validateRBDStaticPVCgroupQoS(f *framework.Framework, appPath, daemonsetName string, isBlock bool) error {
+	var (
+		rbdImageName = "test-static-pv-qos"
+		pvName       = "pv-name-qos"
+		pvcName      = "pvc-name-qos"
+		namespace    = f.UniqueName
+		// minikube creates default class in cluster, we need to set dummy
+		// storageclass on PV and PVC to avoid storageclass name mismatch
+		sc             = "storage-class"
+		metadataPrefix = ".rbd.csi.ceph.com/cgroup_qos_"
+	)
+
+	c := f.ClientSet
+
+	fsID, err := getClusterID(f)
+	if err != nil {
+		return fmt.Errorf("failed to get clusterID: %w", err)
+	}
+
+	cmd := fmt.Sprintf(
+		"rbd create %s --size=%s --image-feature=layering %s",
+		rbdImageName,
+		staticPVSize,
+		rbdOptions(defaultRBDPool))
+
+	_, e, err := execCommandInToolBoxPod(f, cmd, rookNamespace)
+	if err != nil {
+		return err
+	}
+	if e != "" {
+		return fmt.Errorf("failed to create rbd image %s", e)
+	}
+
+	// ControllerModifyVolume is not supported for static volumes, the limits
+	// are set on the image directly.
+	wants := map[string]string{
+		"maxReadIops":  "500",
+		"maxWriteIops": "500",
+		"maxReadBps":   "52428800",
+		"maxWriteBps":  "52428800",
+	}
+	metadata := map[string]string{
+		metadataPrefix + "max_read_iops":  wants["maxReadIops"],
+		metadataPrefix + "max_write_iops": wants["maxWriteIops"],
+		metadataPrefix + "max_read_bps":   wants["maxReadBps"],
+		metadataPrefix + "max_write_bps":  wants["maxWriteBps"],
+	}
+	for k, v := range metadata {
+		err = setImageMeta(imageSpec(defaultRBDPool, rbdImageName), k, v, f)
+		if err != nil {
+			return fmt.Errorf("failed to set %s: %w", k, err)
+		}
+	}
+
+	opt := map[string]string{
+		"clusterID":     fsID,
+		"imageFeatures": staticPVImageFeature,
+		"pool":          defaultRBDPool,
+		"staticVolume":  strconv.FormatBool(true),
+	}
+	if radosNamespace != "" {
+		opt["radosNamespace"] = radosNamespace
+	}
+
+	pv := getStaticPV(
+		pvName,
+		rbdImageName,
+		staticPVSize,
+		rbdNodePluginSecretName,
+		cephCSINamespace,
+		sc,
+		"rbd.csi.ceph.com",
+		isBlock,
+		opt,
+		nil, retainPolicy)
+	// the image metadata is read with the NodePublishVolume secret
+	pv.Spec.CSI.NodePublishSecretRef = &v1.SecretReference{
+		Name:      rbdNodePluginSecretName,
+		Namespace: cephCSINamespace,
+	}
+
+	_, err = c.CoreV1().PersistentVolumes().Create(context.TODO(), pv, metav1.CreateOptions{})
+	if err != nil {
+		return fmt.Errorf("PV Create API error: %w", err)
+	}
+
+	pvc := getStaticPVC(pvcName, pvName, staticPVSize, namespace, sc, isBlock)
+
+	_, err = c.CoreV1().PersistentVolumeClaims(pvc.Namespace).Create(context.TODO(), pvc, metav1.CreateOptions{})
+	if err != nil {
+		return fmt.Errorf("PVC Create API error: %w", err)
+	}
+
+	app, err := loadApp(appPath)
+	if err != nil {
+		return err
+	}
+	app.Namespace = namespace
+	app.Spec.Volumes[0].PersistentVolumeClaim.ClaimName = pvcName
+	err = createApp(c, app, deployTimeout)
+	if err != nil {
+		return err
+	}
+
+	appPod, err := c.CoreV1().Pods(namespace).Get(context.TODO(), app.Name, metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("failed to get app pod: %w", err)
+	}
+	err = validateIOMax(f, appPod, pvc, wants, daemonsetName)
+	if err != nil {
+		return fmt.Errorf("failed to validate io.max: %w", err)
+	}
+
+	err = deletePod(app.Name, app.Namespace, c, deployTimeout)
+	if err != nil {
+		return err
+	}
+
+	err = c.CoreV1().PersistentVolumeClaims(pvc.Namespace).Delete(context.TODO(), pvc.Name, metav1.DeleteOptions{})
+	if err != nil {
+		return fmt.Errorf("failed to delete pvc: %w", err)
+	}
+
+	err = c.CoreV1().PersistentVolumes().Delete(context.TODO(), pv.Name, metav1.DeleteOptions{})
+	if err != nil {
+		return fmt.Errorf("failed to delete pv: %w", err)
+	}
+
+	err = waitForPVToBeDeleted(c, pv.Name, deployTimeout)
+	if err != nil {
+		return fmt.Errorf("failed to validate PV %s is deleted: %w", pv.Name, err)
+	}
+
+	cmd = fmt.Sprintf("rbd rm %s %s", rbdImageName, rbdOptions(defaultRBDPool))
+	_, _, err = execCommandInToolBoxPod(f, cmd, rookNamespace)
+
+	return err
+}
+
 func validateRBDStaticMigrationPVC(f *framework.Framework, appPath, scName string, isBlock bool) error {
 	opt := make(map[string]string)
 	var (
