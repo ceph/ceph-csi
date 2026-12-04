@@ -4070,6 +4070,29 @@ var _ = Describe("RBD", func() {
 			validateOmapCount(f, 0, rbdType, defaultRBDPool, volumesType)
 		})
 
+		It("validate cgroup v2 qos for RBD static PVC", func() {
+			if !cephcsiVersionGreaterEquals(f, rbdDeployment.getDaemonsetName(), rbdContainerName, 3, 17) {
+				framework.Logf("skipping cgroup QoS test for static PVC, needs ceph-csi >= 3.17")
+
+				return
+			}
+
+			By("testing static filesystem volume with cgroup QoS")
+			err := validateRBDStaticPVCgroupQoS(f, appPath, rbdDeployment.getDaemonsetName(), false)
+			if err != nil {
+				logAndFail("failed to validate cgroup QoS for rbd static pv: %v", err)
+			}
+
+			By("testing static block volume with cgroup QoS")
+			err = validateRBDStaticPVCgroupQoS(f, rawAppPath, rbdDeployment.getDaemonsetName(), true)
+			if err != nil {
+				logAndFail("failed to validate cgroup QoS for rbd static block pv: %v", err)
+			}
+			// validate created backend rbd images
+			validateRBDImageCount(f, 0, defaultRBDPool)
+			validateOmapCount(f, 0, rbdType, defaultRBDPool, volumesType)
+		})
+
 		It("validate mount options in app pod", func() {
 			mountFlags := []string{"discard"}
 			err := checkMountOptions(pvcPath, appPath, f, mountFlags)

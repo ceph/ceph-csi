@@ -335,3 +335,22 @@ persistentvolumeclaim/rbd-pvc-cgroup-qos created
 1. To change QoS limits, point the PVC to a new VolumeAttributesClass
   (its parameters are immutable). Running pods must be restarted for the new
   limits to apply.
+
+#### Cgroup v2 QoS for static volumes
+
+`ControllerModifyVolume` is not supported for [static
+volumes](static-pvc.md), so a VolumeAttributesClass cannot be used to set
+their limits. The limits can be set as metadata on the RBD image instead, and
+are then applied during `NodePublishVolume` like for any other volume:
+
+```console
+rbd image-meta set <pool>/<image> .rbd.csi.ceph.com/cgroup_qos_max_read_bps 104857600
+rbd image-meta set <pool>/<image> .rbd.csi.ceph.com/cgroup_qos_max_write_bps 104857600
+rbd image-meta set <pool>/<image> .rbd.csi.ceph.com/cgroup_qos_max_read_iops 1000
+rbd image-meta set <pool>/<image> .rbd.csi.ceph.com/cgroup_qos_max_write_iops 1000
+```
+
+Keys that are not set are left unlimited. The secret for `NodePublishVolume`
+is either set as `nodePublishSecretRef` in the `csi` section of the
+PersistentVolume, or taken from the CSI ConfigMap
+(`rbd.nodePublishSecretRef`).
