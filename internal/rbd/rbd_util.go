@@ -159,7 +159,7 @@ type rbdImage struct {
 	CreatedAt *time.Time
 
 	// conn is a connection to the Ceph cluster obtained from a ConnPool
-	conn *util.ClusterConnection
+	conn util.ClusterConnection
 	// an opened IOContext, call .openIoctx() before using
 	ioctx *rados.IOContext
 
@@ -405,12 +405,12 @@ func isKrbdFeatureSupported(ctx context.Context, imageFeatures string) (bool, er
 }
 
 // Connect an rbdVolume to the Ceph cluster.
-func (ri *rbdImage) Connect(cr *util.Credentials) error {
+func (ri *rbdImage) Connect(cr util.Credentials) error {
 	if ri.conn != nil {
 		return nil
 	}
 
-	conn := &util.ClusterConnection{}
+	conn := util.NewClusterConnection()
 	if err := conn.Connect(ri.Monitors, cr); err != nil {
 		return err
 	}
@@ -485,7 +485,7 @@ func (rs *rbdSnapshot) String() string {
 }
 
 // createImage creates a new ceph image with provision and volume options.
-func createImage(ctx context.Context, pOpts *rbdVolume, cr *util.Credentials) error {
+func createImage(ctx context.Context, pOpts *rbdVolume, cr util.Credentials) error {
 	volSzMiB := fmt.Sprintf("%dM", util.RoundOffVolSize(pOpts.VolSize))
 
 	log.DebugLog(ctx, "rbd: create %s size %s (features: %s) using mon %s",
@@ -581,7 +581,7 @@ func (ri *rbdImage) getDataPoolID() (int64, error) {
 // populateDataPool retrieves and sets the data pool name for the volume.
 // This ensures the DataPool field is populated so that clone and snapshot
 // preserve the data pool configuration.
-func (rv *rbdVolume) populateDataPool(ctx context.Context, cr *util.Credentials, poolId int64) error {
+func (rv *rbdVolume) populateDataPool(ctx context.Context, cr util.Credentials, poolId int64) error {
 	dataPoolID, err := rv.getDataPoolID()
 	if err != nil {
 		log.ErrorLog(ctx, "failed to get data pool ID for volume %s: %v", rv, err)
@@ -990,7 +990,7 @@ func flattenClonedRbdImages(
 	ctx context.Context,
 	children []string,
 	pool, monitors, radosNamespace, rbdImageName string,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) error {
 	rv := &rbdVolume{}
 	rv.Monitors = monitors
@@ -1243,7 +1243,7 @@ func (ri *rbdImage) checkImageChainHasFeature(ctx context.Context, feature uint6
 func genSnapFromSnapID(
 	ctx context.Context,
 	snapshotID string,
-	cr *util.Credentials,
+	cr util.Credentials,
 	secrets map[string]string,
 ) (*rbdSnapshot, error) {
 	var vi util.CSIIdentifier
@@ -1350,7 +1350,7 @@ func genSnapFromSnapID(
 // rbdSnapshot. example copying size from rbdVolume to rbdSnapshot.
 func updateSnapshotDetails(ctx context.Context, rbdSnap *rbdSnapshot) error {
 	vol := rbdSnap.toVolume()
-	err := vol.Connect(rbdSnap.conn.Creds)
+	err := vol.Connect(rbdSnap.conn.Creds())
 	if err != nil {
 		return err
 	}
@@ -1370,7 +1370,7 @@ func generateVolumeFromVolumeID(
 	ctx context.Context,
 	volumeID string,
 	vi util.CSIIdentifier,
-	cr *util.Credentials,
+	cr util.Credentials,
 	secrets map[string]string,
 ) (*rbdVolume, error) {
 	var (
@@ -1499,7 +1499,7 @@ func ShouldRetryVolumeGeneration(err error) bool {
 func GenVolFromVolID(
 	ctx context.Context,
 	volumeID string,
-	cr *util.Credentials,
+	cr util.Credentials,
 	secrets map[string]string,
 ) (*rbdVolume, error) {
 	var (
@@ -1544,7 +1544,7 @@ func generateVolumeFromMapping(
 	mapping *[]util.ClusterMappingInfo,
 	volumeID string,
 	vi util.CSIIdentifier,
-	cr *util.Credentials,
+	cr util.Credentials,
 	secrets map[string]string,
 ) (*rbdVolume, error) {
 	nvi := vi
@@ -2543,7 +2543,7 @@ func strategicActionOnLogFile(ctx context.Context, logStrategy, logFile string) 
 
 // genVolFromVolIDWithMigration populate a rbdVol structure based on the volID format.
 func genVolFromVolIDWithMigration(
-	ctx context.Context, volID string, cr *util.Credentials, secrets map[string]string,
+	ctx context.Context, volID string, cr util.Credentials, secrets map[string]string,
 ) (*rbdVolume, error) {
 	if isMigrationVolID(volID) {
 		pmVolID, pErr := parseMigrationVolID(volID)
@@ -2659,7 +2659,7 @@ func (ri *rbdImage) GetClusterID(ctx context.Context) (string, error) {
 	return ri.ClusterID, nil
 }
 
-func (rv *rbdVolume) PrepareVolumeForSnapshot(ctx context.Context, cr *util.Credentials) error {
+func (rv *rbdVolume) PrepareVolumeForSnapshot(ctx context.Context, cr util.Credentials) error {
 	hardLimit := rbdHardMaxCloneDepth
 	softLimit := rbdSoftMaxCloneDepth
 	err := flattenTemporaryClonedImages(ctx, rv, cr)

@@ -133,7 +133,7 @@ func checkSnapCloneExists(
 	ctx context.Context,
 	parentVol *rbdVolume,
 	rbdSnap *rbdSnapshot,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (bool, error) {
 	err := validateRbdSnap(rbdSnap)
 	if err != nil {
@@ -264,7 +264,7 @@ func (rv *rbdVolume) Exists(ctx context.Context, parentVol *rbdVolume) (bool, er
 
 	kmsID, encryptionType := getEncryptionConfig(rv)
 
-	j, err := volJournal.Connect(rv.Monitors, rv.RadosNamespace, rv.conn.Creds)
+	j, err := volJournal.Connect(rv.Monitors, rv.RadosNamespace, rv.conn.Creds())
 	if err != nil {
 		return false, err
 	}
@@ -337,7 +337,7 @@ func (rv *rbdVolume) Exists(ctx context.Context, parentVol *rbdVolume) (bool, er
 	// TODO: We should also ensure image features and format is the same
 
 	// found a volume already available, process and return it!
-	rv.VolID, err = util.GenerateVolID(ctx, rv.Monitors, rv.conn.Creds, imageData.ImagePoolID, rv.Pool,
+	rv.VolID, err = util.GenerateVolID(ctx, rv.Monitors, rv.conn.Creds(), imageData.ImagePoolID, rv.Pool,
 		rv.ClusterID, rv.ReservedID)
 	if err != nil {
 		return false, err
@@ -391,7 +391,7 @@ func (ri *rbdImage) repairImageID(ctx context.Context, j *journal.Connection, fo
 
 // reserveSnap is a helper routine to request a rbdSnapshot name reservation and generate the
 // volume ID for the generated name.
-func reserveSnap(ctx context.Context, rbdSnap *rbdSnapshot, rbdVol *rbdVolume, cr *util.Credentials) error {
+func reserveSnap(ctx context.Context, rbdSnap *rbdSnapshot, rbdVol *rbdVolume, cr util.Credentials) error {
 	var err error
 
 	// restore original values in case of an error
@@ -489,7 +489,7 @@ func updateTopologyConstraints(rbdVol *rbdVolume, rbdSnap *rbdSnapshot) error {
 
 // reserveVol is a helper routine to request a rbdVolume name reservation and generate the
 // volume ID for the generated name.
-func reserveVol(ctx context.Context, rbdVol *rbdVolume, cr *util.Credentials) error {
+func reserveVol(ctx context.Context, rbdVol *rbdVolume, cr util.Credentials) error {
 	var err error
 
 	journalPoolID, imagePoolID, err := util.GetPoolIDs(ctx, rbdVol.Monitors, rbdVol.JournalPool, rbdVol.Pool, cr)
@@ -525,7 +525,7 @@ func reserveVol(ctx context.Context, rbdVol *rbdVolume, cr *util.Credentials) er
 }
 
 // undoSnapReservation is a helper routine to undo a name reservation for rbdSnapshot.
-func undoSnapReservation(ctx context.Context, rbdSnap *rbdSnapshot, cr *util.Credentials) error {
+func undoSnapReservation(ctx context.Context, rbdSnap *rbdSnapshot, cr util.Credentials) error {
 	j, err := snapJournal.Connect(rbdSnap.Monitors, rbdSnap.RadosNamespace, cr)
 	if err != nil {
 		return err
@@ -540,7 +540,7 @@ func undoSnapReservation(ctx context.Context, rbdSnap *rbdSnapshot, cr *util.Cre
 }
 
 // undoVolReservation is a helper routine to undo a name reservation for rbdVolume.
-func undoVolReservation(ctx context.Context, rbdVol *rbdVolume, cr *util.Credentials) error {
+func undoVolReservation(ctx context.Context, rbdVol *rbdVolume, cr util.Credentials) error {
 	j, err := volJournal.Connect(rbdVol.Monitors, rbdVol.RadosNamespace, cr)
 	if err != nil {
 		return err
@@ -579,7 +579,7 @@ func RegenerateJournal(
 	owner,
 	clusterName,
 	instanceID string,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*rbdVolume, error) {
 	ctx := context.Background()
 	var (

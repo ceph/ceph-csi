@@ -195,7 +195,7 @@ func (cs *ControllerServer) CreateVolumeGroupSnapshot(
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer creds.DeleteCredentials()
+	defer creds.Destroy()
 
 	errList := make([]error, 0)
 	for _, volume := range volumes {

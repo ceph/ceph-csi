@@ -187,7 +187,7 @@ func (rbdSnap *rbdSnapshot) ToCSI(ctx context.Context) (*csi.Snapshot, error) {
 func (rbdSnap *rbdSnapshot) Delete(ctx context.Context) error {
 	rbdVol := rbdSnap.toVolume()
 
-	err := rbdVol.Connect(rbdSnap.conn.Creds)
+	err := rbdVol.Connect(rbdSnap.conn.Creds())
 	if err != nil {
 		return err
 	}
@@ -203,7 +203,7 @@ func (rbdSnap *rbdSnapshot) Delete(ctx context.Context) error {
 		return err
 	}
 
-	err = undoSnapReservation(ctx, rbdSnap, rbdSnap.conn.Creds)
+	err = undoSnapReservation(ctx, rbdSnap, rbdSnap.conn.Creds())
 	if err != nil {
 		log.ErrorLog(ctx, "failed to remove reservation for snapname (%s) with backing snap (%s) on image (%s) (%s)",
 			rbdSnap.RequestName, rbdSnap.RbdSnapName, rbdSnap.RbdImageName, err)
@@ -219,7 +219,7 @@ func undoSnapshotCloning(
 	parentVol *rbdVolume,
 	rbdSnap *rbdSnapshot,
 	cloneVol *rbdVolume,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) error {
 	err := cleanUpSnapshot(ctx, parentVol, rbdSnap, cloneVol)
 	if err != nil {
@@ -246,7 +246,7 @@ func undoSnapshotCloning(
 //nolint:gocyclo,cyclop // TODO: reduce complexity.
 func (rv *rbdVolume) NewSnapshotByID(
 	ctx context.Context,
-	cr *util.Credentials,
+	cr util.Credentials,
 	name string,
 	id uint64,
 ) (types.Snapshot, error) {
@@ -379,7 +379,7 @@ func (rv *rbdVolume) NewSnapshotByID(
 	return snap, nil
 }
 
-func (rbdSnap *rbdSnapshot) SetVolumeGroup(ctx context.Context, cr *util.Credentials, groupID string) error {
+func (rbdSnap *rbdSnapshot) SetVolumeGroup(ctx context.Context, cr util.Credentials, groupID string) error {
 	vi := util.CSIIdentifier{}
 	err := vi.DecomposeCSIID(rbdSnap.VolID)
 	if err != nil {

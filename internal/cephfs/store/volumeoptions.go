@@ -70,19 +70,19 @@ type VolumeOptions struct {
 	Owner string
 
 	// conn is a connection to the Ceph cluster obtained from a ConnPool
-	conn *util.ClusterConnection
+	conn util.ClusterConnection
 
 	ProvisionVolume bool `json:"provisionVolume"`
 	BackingSnapshot bool `json:"backingSnapshot"`
 }
 
 // Connect a CephFS volume to the Ceph cluster.
-func (vo *VolumeOptions) Connect(cr *util.Credentials) error {
+func (vo *VolumeOptions) Connect(cr util.Credentials) error {
 	if vo.conn != nil {
 		return nil
 	}
 
-	conn := &util.ClusterConnection{}
+	conn := util.NewClusterConnection()
 	if err := conn.Connect(vo.Monitors, cr); err != nil {
 		return err
 	}
@@ -227,7 +227,7 @@ func GetClusterInformation(options map[string]string) (*cephcsi.ClusterInfo, err
 }
 
 // GetConnection returns the cluster connection.
-func (vo *VolumeOptions) GetConnection() *util.ClusterConnection {
+func (vo *VolumeOptions) GetConnection() util.ClusterConnection {
 	return vo.conn
 }
 
@@ -268,7 +268,7 @@ func NewVolumeOptions(
 	requestName,
 	clusterName string,
 	req *csi.CreateVolumeRequest,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*VolumeOptions, error) {
 	var (
 		opts                *VolumeOptions
@@ -435,7 +435,7 @@ func NewVolumeOptionsFromVolID(
 	if err != nil {
 		return nil, nil, err
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	err = volOptions.Connect(cr)
 	if err != nil {
@@ -548,7 +548,7 @@ func (vo *VolumeOptions) populateVolumeOptionsFromSubvolume(
 
 func (vo *VolumeOptions) populateVolumeOptionsFromBackingSnapshot(
 	ctx context.Context,
-	cr *util.Credentials,
+	cr util.Credentials,
 	secrets map[string]string,
 	clusterName string,
 ) error {
@@ -699,7 +699,7 @@ func NewVolumeOptionsFromMonitorList(
 	if err != nil {
 		return nil, nil, err
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	err = opts.Connect(cr)
 	if err != nil {
@@ -789,7 +789,7 @@ func NewVolumeOptionsFromStaticVolume(
 	if err != nil {
 		return nil, nil, err
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	err = opts.Connect(cr)
 	if err != nil {
@@ -804,7 +804,7 @@ func NewVolumeOptionsFromStaticVolume(
 func NewSnapshotOptionsFromID(
 	ctx context.Context,
 	snapID string,
-	cr *util.Credentials,
+	cr util.Credentials,
 	secrets map[string]string,
 	clusterName string,
 ) (*VolumeOptions, *core.SnapshotInfo, *SnapshotIdentifier, error) {

@@ -100,10 +100,10 @@ type SubVolumeClient interface {
 
 // subVolumeClient implements SubVolumeClient interface.
 type subVolumeClient struct {
-	*SubVolume                          // Embedded SubVolume struct.
-	clusterID   string                  // Cluster ID to check subvolumegroup and resize functionality.
-	clusterName string                  // Cluster name
-	conn        *util.ClusterConnection // Cluster connection.
+	*SubVolume                         // Embedded SubVolume struct.
+	clusterID   string                 // Cluster ID to check subvolumegroup and resize functionality.
+	clusterName string                 // Cluster name
+	conn        util.ClusterConnection // Cluster connection.
 }
 
 // SubVolume holds the information about the subvolume.
@@ -119,7 +119,7 @@ type SubVolume struct {
 
 // NewSubVolume returns a new subvolume client.
 func NewSubVolume(
-	conn *util.ClusterConnection,
+	conn util.ClusterConnection,
 	vol *SubVolume,
 	clusterID,
 	clusterName string,
