@@ -17,7 +17,10 @@ limitations under the License.
 package controller
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strconv"
 	"testing"
 
@@ -25,6 +28,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ceph/ceph-csi/internal/nvmeof"
+	nvmeoferrors "github.com/ceph/ceph-csi/internal/nvmeof/errors"
 )
 
 func TestGetHostNQNFromNodeID(t *testing.T) {
@@ -264,6 +268,113 @@ func TestValidateCreateVolumeRequest(t *testing.T) {
 			}
 
 			require.NoError(t, err)
+		})
+	}
+}
+
+type fakeNamespaceDeleter struct {
+	uuid       string
+	uuidErr    error
+	deleteErr  error
+	deletedIDs []uint32
+}
+
+func (f *fakeNamespaceDeleter) GetUUIDBySubsystemAndNameSpaceID(
+	_ context.Context,
+	_ string,
+	_ uint32,
+) (string, error) {
+	return f.uuid, f.uuidErr
+}
+
+func (f *fakeNamespaceDeleter) DeleteNamespace(_ context.Context, _ string, namespaceID uint32) error {
+	f.deletedIDs = append(f.deletedIDs, namespaceID)
+
+	return f.deleteErr
+}
+
+func TestDeleteNamespaceIfOwned(t *testing.T) {
+	t.Parallel()
+
+	const (
+		subsystemNQN    = "nqn.2016-06.io.spdk:cnode1.rook-ceph"
+		volumeUUID      = "7f0d5f9e-4b0e-4c8e-9f7e-2a1c3d4e5f60"
+		otherVolumeUUID = "d80e6eae-dd36-4c83-ae84-e078b62c9333"
+	)
+
+	tests := []struct {
+		name        string
+		gatewayUUID string
+		volumeUUID  string
+		lookupErr   error
+		deleteErr   error
+		wantDeleted bool
+		wantErr     bool
+	}{
+		{
+			name:        "namespace belongs to this volume",
+			gatewayUUID: volumeUUID,
+			volumeUUID:  volumeUUID,
+			wantDeleted: true,
+		},
+		{
+			name:        "namespace ID was reused by another volume",
+			gatewayUUID: otherVolumeUUID,
+			volumeUUID:  volumeUUID,
+		},
+		{
+			name:       "namespace already deleted",
+			volumeUUID: volumeUUID,
+			lookupErr:  fmt.Errorf("%w: gone", nvmeoferrors.ErrNamespaceNotFound),
+		},
+		{
+			name:       "lookup fails",
+			volumeUUID: volumeUUID,
+			lookupErr:  errors.New("gateway connection failed"),
+			wantErr:    true,
+		},
+		{
+			name:        "delete fails",
+			gatewayUUID: volumeUUID,
+			volumeUUID:  volumeUUID,
+			deleteErr:   errors.New("gateway busy"),
+			wantDeleted: true,
+			wantErr:     true,
+		},
+		{
+			name:        "expected uuid is empty",
+			gatewayUUID: volumeUUID,
+			wantErr:     true,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			gateway := &fakeNamespaceDeleter{
+				uuid:      test.gatewayUUID,
+				uuidErr:   test.lookupErr,
+				deleteErr: test.deleteErr,
+			}
+			nvmeofData := &nvmeof.NVMeoFVolumeData{
+				SubsystemNQN:  subsystemNQN,
+				NamespaceID:   1,
+				NamespaceUUID: test.volumeUUID,
+			}
+
+			err := deleteNamespaceIfOwned(context.Background(), gateway, nvmeofData)
+			if test.wantErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+
+			if test.wantDeleted {
+				require.Equal(t, []uint32{1}, gateway.deletedIDs)
+			} else {
+				require.Empty(t, gateway.deletedIDs)
+			}
 		})
 	}
 }
