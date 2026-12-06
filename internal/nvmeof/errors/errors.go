@@ -38,6 +38,9 @@ var (
 	// ErrNoListeners is returned when ListListener GRPc call (from controller to NVMe-oF GW)
 	// return empty list.
 	ErrNoListeners = errors.New("listeners not available")
+	// ErrNamespaceNotFound is returned when a namespace does not exist in the
+	// subsystem, for example because it was already deleted.
+	ErrNamespaceNotFound = errors.New("namespace not found")
 )
 
 // errorToGRPCCode maps custom errors to gRPC status codes.
