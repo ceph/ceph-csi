@@ -116,16 +116,24 @@ func (t *Value) UnmarshalTTLV(d *Decoder, ttlv TTLV) error {
 
 	switch ttlv.Type() {
 	case TypeStructure:
+		if d != nil {
+			if d.depth > MaxDepth {
+				return ErrMaxDepthExceeded
+			}
+			d.depth++
+			defer func() { d.depth-- }()
+		}
+
 		var v Values
 
 		ttlv = ttlv.ValueStructure()
-		for ttlv.Valid() == nil {
+		for ttlv.validHeaderAndBounds() == nil {
 			err := d.DecodeValue(&v, ttlv)
 			if err != nil {
 				return err
 			}
 
-			ttlv = ttlv.Next()
+			ttlv = ttlv.nextUnchecked()
 		}
 
 		t.Value = v

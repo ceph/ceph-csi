@@ -281,12 +281,12 @@ func indirect(v reflect.Value) reflect.Value {
 		return v
 	}
 
-	if v.Kind() == reflect.Ptr {
+	if v.Kind() == reflect.Pointer {
 		v = v.Elem()
 	}
 
 	switch v.Kind() {
-	case reflect.Func, reflect.Slice, reflect.Map, reflect.Chan, reflect.Ptr, reflect.Interface:
+	case reflect.Func, reflect.Slice, reflect.Map, reflect.Chan, reflect.Pointer, reflect.Interface:
 		if v.IsNil() {
 			return invalidValue
 		}
@@ -310,7 +310,7 @@ func isEmptyValue(v reflect.Value) bool {
 		return v.Uint() == 0
 	case reflect.Float32, reflect.Float64:
 		return v.Float() == 0
-	case reflect.Interface, reflect.Ptr:
+	case reflect.Interface, reflect.Pointer:
 		return v.IsNil()
 	default:
 	}
@@ -378,7 +378,7 @@ func (e *Encoder) encode(tag Tag, v reflect.Value, fi *fieldInfo) error {
 
 	// If the type doesn't implement Marshaler, then validate the value is a supported kind
 	switch v.Kind() {
-	case reflect.Chan, reflect.Map, reflect.Func, reflect.Ptr, reflect.UnsafePointer, reflect.Uintptr, reflect.Float32,
+	case reflect.Chan, reflect.Map, reflect.Func, reflect.Pointer, reflect.UnsafePointer, reflect.Uintptr, reflect.Float32,
 		reflect.Float64,
 		reflect.Complex64,
 		reflect.Complex128,
@@ -648,9 +648,9 @@ type encBuf struct {
 }
 
 func (h *encBuf) begin(tag Tag, typ Type) int {
-	_ = h.WriteByte(byte(tag >> 16))
-	_ = h.WriteByte(byte(tag >> 8))
-	_ = h.WriteByte(byte(tag))
+	var tagBuf [4]byte
+	binary.BigEndian.PutUint32(tagBuf[:], uint32(tag))
+	_, _ = h.Write(tagBuf[1:])
 	_ = h.WriteByte(byte(typ))
 	_, _ = h.Write(zeros[:4])
 
@@ -713,7 +713,7 @@ func (h *encBuf) encodeBigInt(tag Tag, i *big.Int) {
 
 		_, _ = h.Write(b)
 	case -1:
-		length := uint(i.BitLen()/8+1) * 8 //nolint:gosec
+		length := uint(i.BitLen()/8+1) * 8
 		j := new(big.Int).Lsh(one, length)
 		b := j.Add(i, j).Bytes()
 		// When the most significant bit is on a byte

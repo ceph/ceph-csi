@@ -2,6 +2,7 @@ package ttlv
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -213,7 +214,7 @@ func ParseInt(s string, enumMap EnumMap) (int32, error) {
 		v |= i
 	}
 
-	return int32(v), nil //nolint:gosec
+	return int32(v), nil
 }
 
 func parseHexOrName(s string, maxLen int, enumMap EnumMap) (uint32, error) {
@@ -277,7 +278,7 @@ func ParseType(s string, enumMap EnumMap) (Type, error) {
 	}
 
 	if enumMap != nil {
-		if v, ok := enumMap.Value(s); ok {
+		if v, ok := enumMap.Value(s); ok && v <= math.MaxUint8 {
 			return Type(v), nil
 		}
 	}
