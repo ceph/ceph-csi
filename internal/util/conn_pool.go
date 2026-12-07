@@ -110,7 +110,7 @@ func (cp *ConnPool) Get(monitors, user, keyfile string) (*rados.Conn, error) {
 
 	err = conn.Connect()
 	if err != nil {
-		return nil, fmt.Errorf("connecting failed: %w", err)
+		return nil, fmt.Errorf("connecting failed: %w", markAuthFailure(err))
 	}
 
 	ce := &connEntry{

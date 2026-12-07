@@ -320,7 +320,7 @@ func (cs *ControllerServer) parseVolCreateRequest(
 	if err != nil {
 		log.ErrorLog(ctx, "failed to connect to volume %v: %v", rbdVol.RbdImageName, err)
 
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	// NOTE: rbdVol does not contain VolID and RbdImageName populated, everything
@@ -400,7 +400,7 @@ func getGRPCErrorForCreateVolume(err error) error {
 		return status.Error(codes.Aborted, err.Error())
 	}
 
-	return status.Error(codes.Internal, err.Error())
+	return util.StatusFromCephError(err, codes.Internal)
 }
 
 func checkValidCreateVolumeRequest(rbdVol, parentVol *rbdVolume, rbdSnap *rbdSnapshot) error {
@@ -472,14 +472,16 @@ func (cs *ControllerServer) CreateVolume(
 
 	err = updateTopologyConstraints(rbdVol, rbdSnap)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	found, err := rbdVol.Exists(ctx, parentVol)
 	if err != nil {
 		return nil, getGRPCErrorForCreateVolume(err)
 	} else if found {
-		return cs.repairExistingVolume(ctx, req, rbdVol, rbdSnap)
+		resp, repairErr := cs.repairExistingVolume(ctx, req, rbdVol, rbdSnap)
+
+		return resp, util.StatusFromCephError(repairErr, codes.Internal)
 	}
 
 	err = checkValidCreateVolumeRequest(rbdVol, parentVol, rbdSnap)
@@ -492,12 +494,12 @@ func (cs *ControllerServer) CreateVolume(
 	isReaderOnly := csicommon.AreAllCapabilitiesReaderOnly(req.GetVolumeCapabilities())
 	err = flattenParentImage(ctx, parentVol, rbdSnap, cr, isReaderOnly)
 	if err != nil {
-		return nil, err
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	err = reserveVol(ctx, rbdVol, cr)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 	defer func() {
 		if err != nil {
@@ -514,7 +516,7 @@ func (cs *ControllerServer) CreateVolume(
 			return nil, status.Error(codes.Aborted, err.Error())
 		}
 
-		return nil, err
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	// Set Metadata on PV Create
@@ -525,7 +527,7 @@ func (cs *ControllerServer) CreateVolume(
 			log.ErrorLog(ctx, "failed to delete rbd image: %s with error: %v", rbdVol, deleteErr)
 		}
 
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	return buildCreateVolumeResponse(ctx, req, rbdVol)
@@ -732,7 +734,7 @@ func flattenTemporaryClonedImages(ctx context.Context, rbdVol *rbdVolume, cr *ut
 			return status.Error(codes.InvalidArgument, err.Error())
 		}
 
-		return status.Error(codes.Internal, err.Error())
+		return util.StatusFromCephError(err, codes.Internal)
 	}
 	children := make([]string, 0)
 	// order the temp clone images first followed by the volume snapshot
@@ -772,7 +774,7 @@ func flattenTemporaryClonedImages(ctx context.Context, rbdVol *rbdVolume, cr *ut
 			rbdVol.RbdImageName,
 			cr)
 		if err != nil {
-			return status.Error(codes.Internal, err.Error())
+			return util.StatusFromCephError(err, codes.Internal)
 		}
 
 		return status.Errorf(codes.ResourceExhausted, "rbd image %s has %d snapshots", rbdVol, len(snaps))
@@ -808,7 +810,7 @@ func flattenTemporaryClonedImages(ctx context.Context, rbdVol *rbdVolume, cr *ut
 			rbdVol.RbdImageName,
 			cr)
 		if err != nil {
-			return status.Error(codes.Internal, err.Error())
+			return util.StatusFromCephError(err, codes.Internal)
 		}
 	}
 
@@ -830,7 +832,7 @@ func (cs *ControllerServer) createVolumeFromSnapshot(
 			return status.Error(codes.InvalidArgument, err.Error())
 		}
 
-		return status.Error(codes.Internal, err.Error())
+		return util.StatusFromCephError(err, codes.Internal)
 	}
 	defer rbdSnap.Destroy(ctx)
 
@@ -909,7 +911,7 @@ func (cs *ControllerServer) createBackingImage(
 
 	j, err := volJournal.Connect(rbdVol.Monitors, rbdVol.RadosNamespace, cr)
 	if err != nil {
-		return status.Error(codes.Internal, err.Error())
+		return util.StatusFromCephError(err, codes.Internal)
 	}
 	defer j.Destroy()
 
@@ -943,7 +945,7 @@ func (cs *ControllerServer) createBackingImage(
 		if err != nil {
 			log.ErrorLog(ctx, "failed to create volume: %v", err)
 
-			return status.Error(codes.Internal, err.Error())
+			return util.StatusFromCephError(err, codes.Internal)
 		}
 	}
 
@@ -958,7 +960,7 @@ func (cs *ControllerServer) createBackingImage(
 	}()
 	err = rbdVol.storeImageID(ctx, j)
 	if err != nil {
-		return status.Error(codes.Internal, err.Error())
+		return util.StatusFromCephError(err, codes.Internal)
 	}
 
 	if len(mutableParameters) == 0 {
@@ -976,7 +978,7 @@ func (cs *ControllerServer) createBackingImage(
 	if err != nil {
 		log.ErrorLog(ctx, "failed to apply QoS for rbd image: %s with error: %v", rbdVol, err)
 
-		return status.Error(codes.Internal, err.Error())
+		return util.StatusFromCephError(err, codes.Internal)
 	}
 
 	return nil
@@ -1009,7 +1011,7 @@ func checkContentSource(
 				return nil, nil, status.Error(codes.InvalidArgument, err.Error())
 			}
 			if !errors.Is(err, rbderrors.ErrSnapNotFound) {
-				return nil, nil, status.Error(codes.Internal, err.Error())
+				return nil, nil, util.StatusFromCephError(err, codes.Internal)
 			}
 
 			return nil, nil, status.Errorf(codes.NotFound, "%s snapshot does not exist", snapshotID)
@@ -1033,7 +1035,7 @@ func checkContentSource(
 				return nil, nil, status.Error(codes.InvalidArgument, err.Error())
 			}
 			if !errors.Is(err, rbderrors.ErrImageNotFound) {
-				return nil, nil, status.Error(codes.Internal, err.Error())
+				return nil, nil, util.StatusFromCephError(err, codes.Internal)
 			}
 
 			return nil, nil, status.Errorf(codes.NotFound, "%s image does not exist", volID)
@@ -1088,11 +1090,12 @@ func (cs *ControllerServer) checkErrAndUndoReserve(
 		if rbdVol.ImageID == "" {
 			log.WarningLog(ctx, "image %q not found and no image ID recorded, assuming it is already deleted", rbdVol)
 		} else if notFoundErr := rbdVol.removeImageFromTrash(ctx); notFoundErr != nil {
-			return nil, status.Errorf(codes.Internal, "failed to cleanup image %q: %v", rbdVol, notFoundErr)
+			return nil, util.StatusFromCephError(
+				fmt.Errorf("failed to cleanup image %q: %w", rbdVol, notFoundErr), codes.Internal)
 		}
 	} else {
 		// All errors other than ErrImageNotFound should return an error back to the caller
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	// If error is ErrImageNotFound then we failed to find the image, but found the imageOMap
@@ -1111,7 +1114,7 @@ func (cs *ControllerServer) checkErrAndUndoReserve(
 	defer cs.VolumeLocks.Release(rbdVol.RequestName)
 
 	if err = undoVolReservation(ctx, rbdVol, cr); err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	return &csi.DeleteVolumeResponse{}, nil
@@ -1166,7 +1169,7 @@ func (cs *ControllerServer) DeleteVolume(
 		}
 		pErr = deleteMigratedVolume(ctx, pmVolID, cr)
 		if pErr != nil && !errors.Is(pErr, rbderrors.ErrImageNotFound) {
-			return nil, status.Error(codes.Internal, pErr.Error())
+			return nil, util.StatusFromCephError(pErr, codes.Internal)
 		}
 
 		return &csi.DeleteVolumeResponse{}, nil
@@ -1198,14 +1201,14 @@ func cleanupRBDImage(ctx context.Context,
 	if err != nil {
 		log.ErrorLog(ctx, err.Error())
 
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	info, err := rm.GetMirroringInfo(ctx)
 	if err != nil {
 		log.ErrorLog(ctx, err.Error())
 
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 	// Cleanup only omap data if the following condition is met
 	// Mirroring is enabled on the image
@@ -1222,21 +1225,21 @@ func cleanupRBDImage(ctx context.Context,
 		// objects after failback operation.
 		sts, rErr := rm.GetGlobalMirroringStatus(ctx)
 		if rErr != nil {
-			return nil, status.Error(codes.Internal, rErr.Error())
+			return nil, util.StatusFromCephError(rErr, codes.Internal)
 		}
 
 		localStatus, rErr := sts.GetLocalSiteStatus()
 		if rErr != nil {
 			log.ErrorLog(ctx, "failed to get local status for volume %s: %w", rbdVol.RbdImageName, rErr)
 
-			return nil, status.Error(codes.Internal, rErr.Error())
+			return nil, util.StatusFromCephError(rErr, codes.Internal)
 		}
 		if localStatus.IsUP() && localStatus.GetState() == librbd.MirrorImageStatusStateReplaying.String() {
 			if err = undoVolReservation(ctx, rbdVol, cr); err != nil {
 				log.ErrorLog(ctx, "failed to remove reservation for volume (%s) with backing image (%s) (%s)",
 					rbdVol.RequestName, rbdVol.RbdImageName, err)
 
-				return nil, status.Error(codes.Internal, err.Error())
+				return nil, util.StatusFromCephError(err, codes.Internal)
 			}
 
 			return &csi.DeleteVolumeResponse{}, nil
@@ -1251,7 +1254,7 @@ func cleanupRBDImage(ctx context.Context,
 	if err != nil {
 		log.ErrorLog(ctx, "failed getting information for image (%s): (%s)", rbdVol, err)
 
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 	if inUse {
 		log.ErrorLog(ctx, "rbd %s is still being used", rbdVol)
@@ -1265,14 +1268,14 @@ func cleanupRBDImage(ctx context.Context,
 		log.ErrorLog(ctx, "failed to delete rbd image: %s with error: %v",
 			rbdVol, err)
 
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	if err = undoVolReservation(ctx, rbdVol, cr); err != nil {
 		log.ErrorLog(ctx, "failed to remove reservation for volume (%s) with backing image (%s) (%s)",
 			rbdVol.RequestName, rbdVol.RbdImageName, err)
 
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	return &csi.DeleteVolumeResponse{}, nil
