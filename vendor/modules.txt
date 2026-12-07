@@ -88,7 +88,7 @@ github.com/ansel1/merry/v2
 # github.com/avast/retry-go/v4 v4.7.0
 ## explicit; go 1.20
 github.com/avast/retry-go/v4
-# github.com/aws/aws-sdk-go-v2 v1.48.2
+# github.com/aws/aws-sdk-go-v2 v1.49.0
 ## explicit; go 1.24
 github.com/aws/aws-sdk-go-v2/aws
 github.com/aws/aws-sdk-go-v2/aws/defaults
@@ -110,16 +110,16 @@ github.com/aws/aws-sdk-go-v2/internal/strings
 github.com/aws/aws-sdk-go-v2/internal/sync/singleflight
 github.com/aws/aws-sdk-go-v2/internal/timeconv
 github.com/aws/aws-sdk-go-v2/internal/timeouts
-# github.com/aws/aws-sdk-go-v2/credentials v1.21.5
+# github.com/aws/aws-sdk-go-v2/credentials v1.21.7
 ## explicit; go 1.24
 github.com/aws/aws-sdk-go-v2/credentials
-# github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.14
+# github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15
 ## explicit; go 1.24
 github.com/aws/aws-sdk-go-v2/internal/configsources
-# github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.14
+# github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15
 ## explicit; go 1.24
 github.com/aws/aws-sdk-go-v2/internal/endpoints/v2
-# github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.14
+# github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.15
 ## explicit; go 1.24
 github.com/aws/aws-sdk-go-v2/internal/v4a
 github.com/aws/aws-sdk-go-v2/internal/v4a/internal/crypto
@@ -127,16 +127,16 @@ github.com/aws/aws-sdk-go-v2/internal/v4a/internal/v4
 # github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27
 ## explicit; go 1.24
 github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding
-# github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.14
+# github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.15
 ## explicit; go 1.24
 github.com/aws/aws-sdk-go-v2/service/internal/presigned-url
-# github.com/aws/aws-sdk-go-v2/service/kms v1.63.2
+# github.com/aws/aws-sdk-go-v2/service/kms v1.63.3
 ## explicit; go 1.24
 github.com/aws/aws-sdk-go-v2/service/kms
 github.com/aws/aws-sdk-go-v2/service/kms/internal/endpoints
 github.com/aws/aws-sdk-go-v2/service/kms/schemas
 github.com/aws/aws-sdk-go-v2/service/kms/types
-# github.com/aws/aws-sdk-go-v2/service/sts v1.53.2
+# github.com/aws/aws-sdk-go-v2/service/sts v1.54.0
 ## explicit; go 1.24
 github.com/aws/aws-sdk-go-v2/service/sts
 github.com/aws/aws-sdk-go-v2/service/sts/internal/endpoints
@@ -282,7 +282,7 @@ github.com/gabriel-vasile/mimetype/internal/scan
 # github.com/gemalto/flume v1.0.0
 ## explicit; go 1.14
 github.com/gemalto/flume
-# github.com/gemalto/kmip-go v0.1.0
+# github.com/gemalto/kmip-go v0.2.0
 ## explicit; go 1.24.0
 github.com/gemalto/kmip-go
 github.com/gemalto/kmip-go/internal/kmiputil

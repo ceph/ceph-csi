@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"strconv"
 	"strings"
@@ -27,14 +28,27 @@ const (
 	lenEnumeration = 4
 	lenBool        = 8
 	lenHeader      = lenTag + 1 + lenLen // tag + type + len
+
+	// MaxValueLen is the maximum non-negative 32-bit signed value length
+	// whose 8-byte header and 8-byte alignment padding fit in a signed 32-bit int.
+	MaxValueLen = math.MaxInt32 - lenHeader - 7
+
+	// DefaultMaxMessageSize is the default maximum size in bytes of a complete
+	// TTLV message (header + padded value) accepted by Decoder.
+	DefaultMaxMessageSize = 1 << 20
+
+	// MaxDepth is the maximum allowed nesting depth of TTLV Structure items.
+	MaxDepth = 64
 )
 
 var (
-	ErrValueTruncated  = errors.New("value truncated")
-	ErrHeaderTruncated = errors.New("header truncated")
-	ErrInvalidLen      = errors.New("invalid length")
-	ErrInvalidType     = errors.New("invalid KMIP type")
-	ErrInvalidTag      = errors.New("invalid tag")
+	ErrValueTruncated   = errors.New("value truncated")
+	ErrHeaderTruncated  = errors.New("header truncated")
+	ErrInvalidLen       = errors.New("invalid length")
+	ErrInvalidType      = errors.New("invalid KMIP type")
+	ErrInvalidTag       = errors.New("invalid tag")
+	ErrMessageTooLarge  = errors.New("message exceeds maximum allowed size")
+	ErrMaxDepthExceeded = errors.New("maximum nesting depth exceeded")
 )
 
 // TTLV is a byte slice that begins with a TTLV encoded block.  The methods of TTLV operate on the
@@ -85,7 +99,7 @@ func (t TTLV) Len() int {
 		return 0
 	}
 
-	return int(binary.BigEndian.Uint32(t[4:8]))
+	return int(int32(binary.BigEndian.Uint32(t[4:8]))) //nolint:gosec
 }
 
 // FullLen returns the expected length of the entire TTLV block (header + value), based
@@ -119,13 +133,13 @@ func (t TTLV) FullLen() int {
 // the TTLV slice, all the remaining bytes in the slice will be returned,
 // but it will not panic.
 func (t TTLV) ValueRaw() []byte {
-	// don't panic if the value is truncated
+	// don't panic if the value is truncated or length is negative/overflowing
 	l := t.Len()
-	if l == 0 {
+	if l <= 0 {
 		return nil
 	}
 
-	if len(t) < lenHeader+l {
+	if len(t)-lenHeader < l {
 		return t[lenHeader:]
 	}
 
@@ -234,10 +248,14 @@ func (t TTLV) ValueStructure() TTLV {
 
 // Valid checks whether a TTLV value is valid.  It checks whether the value segment
 // is long enough to hold the encoded type.  If the type is Structure, it recursively
-// checks all the enclosed TTLV values.
+// checks all the enclosed TTLV values up to MaxDepth.
 //
 // Returns nil if valid.
 func (t TTLV) Valid() error {
+	return t.valid(0)
+}
+
+func (t TTLV) validHeaderAndBounds() error {
 	if err := t.ValidHeader(); err != nil {
 		return err
 	}
@@ -246,15 +264,27 @@ func (t TTLV) Valid() error {
 		return ErrValueTruncated
 	}
 
+	return nil
+}
+
+func (t TTLV) valid(depth int) error {
+	if depth > MaxDepth {
+		return ErrMaxDepthExceeded
+	}
+
+	if err := t.validHeaderAndBounds(); err != nil {
+		return err
+	}
+
 	if t.Type() == TypeStructure {
 		inner := t.ValueStructure()
 
 		for len(inner) != 0 {
-			if err := inner.Valid(); err != nil {
+			if err := inner.valid(depth + 1); err != nil {
 				return merry.Prepend(err, t.Tag().String())
 			}
 
-			inner = inner.Next()
+			inner = inner.nextUnchecked()
 		}
 	}
 
@@ -285,19 +315,24 @@ func (t TTLV) ValidHeader() error {
 		return ErrInvalidTag
 	}
 
+	l := t.Len()
+	if l < 0 || l > MaxValueLen {
+		return ErrInvalidLen
+	}
+
 	switch t.Type() {
-	case TypeStructure, TypeTextString, TypeByteString:
-		// any length is valid
+	case TypeTextString, TypeByteString:
+		// length bounds already checked above
 	case TypeInteger, TypeEnumeration, TypeInterval:
-		if t.Len() != lenInt {
+		if l != lenInt {
 			return ErrInvalidLen
 		}
 	case TypeLongInteger, TypeBoolean, TypeDateTime, TypeDateTimeExtended:
-		if t.Len() != lenLongInt {
+		if l != lenLongInt {
 			return ErrInvalidLen
 		}
-	case TypeBigInteger:
-		if (t.Len() % 8) != 0 {
+	case TypeBigInteger, TypeStructure:
+		if (l % 8) != 0 {
 			return ErrInvalidLen
 		}
 	default:
@@ -307,8 +342,26 @@ func (t TTLV) ValidHeader() error {
 	return nil
 }
 
+// ValidHeaderMax checks whether the header is valid and whether the declared
+// full TTLV message length fits within maxMessageSize (if maxMessageSize > 0).
+func (t TTLV) ValidHeaderMax(maxMessageSize int) error {
+	if err := t.ValidHeader(); err != nil {
+		return err
+	}
+
+	if maxMessageSize > 0 && t.FullLen() > maxMessageSize {
+		return ErrMessageTooLarge
+	}
+
+	return nil
+}
+
 func (t TTLV) Next() TTLV {
-	if t.Valid() != nil {
+	return t.nextUnchecked()
+}
+
+func (t TTLV) nextUnchecked() TTLV {
+	if t.validHeaderAndBounds() != nil {
 		return nil
 	}
 
@@ -333,6 +386,14 @@ func (t TTLV) MarshalXML(e *xml.Encoder, _ xml.StartElement) error {
 		return nil
 	}
 
+	if err := t.Valid(); err != nil {
+		return err
+	}
+
+	return t.marshalXML(e)
+}
+
+func (t TTLV) marshalXML(e *xml.Encoder) error {
 	out := struct {
 		XMLName  xml.Name
 		Tag      string `xml:"tag,omitempty,attr"`
@@ -405,11 +466,11 @@ func (t TTLV) MarshalXML(e *xml.Encoder, _ xml.StartElement) error {
 				if err := e.EncodeToken(xml.EndElement{Name: xml.Name{Local: "AttributeValue"}}); err != nil {
 					return err
 				}
-			} else if err := e.Encode(n); err != nil {
+			} else if err := n.marshalXML(e); err != nil {
 				return err
 			}
 
-			n = n.Next()
+			n = n.nextUnchecked()
 		}
 
 		return e.EncodeToken(xml.EndElement{Name: out.XMLName})
@@ -895,7 +956,14 @@ func (t TTLV) MarshalJSON() ([]byte, error) {
 	}
 
 	var sb strings.Builder
+	if err := t.marshalJSON(&sb); err != nil {
+		return nil, err
+	}
 
+	return []byte(sb.String()), nil
+}
+
+func (t TTLV) marshalJSON(sb *strings.Builder) error {
 	sb.WriteString(`{"tag":"`)
 	sb.WriteString(t.Tag().String())
 
@@ -939,7 +1007,7 @@ func (t TTLV) MarshalJSON() ([]byte, error) {
 		if v.IsInt64() && v.CmpAbs(maxJSONBigInt) < 0 {
 			val, err := v.MarshalJSON()
 			if err != nil {
-				return nil, err
+				return err
 			}
 
 			sb.Write(val)
@@ -951,7 +1019,7 @@ func (t TTLV) MarshalJSON() ([]byte, error) {
 	case TypeTextString:
 		val, err := json.Marshal(t.ValueTextString())
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		sb.Write(val)
@@ -992,15 +1060,12 @@ func (t TTLV) MarshalJSON() ([]byte, error) {
 
 				sb.WriteString(`}`)
 			default:
-				v, err := c.MarshalJSON()
-				if err != nil {
-					return nil, err
+				if err := c.marshalJSON(sb); err != nil {
+					return err
 				}
-
-				sb.Write(v)
 			}
 
-			c = c.Next()
+			c = c.nextUnchecked()
 			if len(c) > 0 {
 				sb.WriteString(",")
 			}
@@ -1009,7 +1074,7 @@ func (t TTLV) MarshalJSON() ([]byte, error) {
 	case TypeDateTime, TypeDateTimeExtended:
 		val, err := t.ValueDateTime().MarshalJSON()
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		sb.Write(val)
@@ -1019,7 +1084,7 @@ func (t TTLV) MarshalJSON() ([]byte, error) {
 
 	sb.WriteString(`}`)
 
-	return []byte(sb.String()), nil
+	return nil
 }
 
 // UnmarshalTTLV implements ttlv.Unmarshaler.  Unmarshaling a TTLV
@@ -1051,6 +1116,10 @@ func (t *TTLV) UnmarshalTTLV(_ *Decoder, ttlv TTLV) error {
 // try and print as much of the value as it can decode, and return
 // a parsing error.
 func Print(w io.Writer, prefix, indent string, t TTLV) error {
+	return printTTLV(w, prefix, indent, t, false)
+}
+
+func printTTLV(w io.Writer, prefix, indent string, t TTLV, validated bool) error {
 	currIndent := prefix
 
 	tag := t.Tag()
@@ -1061,24 +1130,26 @@ func Print(w io.Writer, prefix, indent string, t TTLV) error {
 		return err
 	}
 
-	if verr := t.Valid(); verr != nil {
-		if _, err := fmt.Fprintf(w, " (%s)", verr.Error()); err != nil {
-			return err
-		}
-
-		if errors.Is(verr, ErrHeaderTruncated) {
-			// print the err, and as much of the truncated header as we have
-			if _, err := fmt.Fprintf(w, " %#x", []byte(t)); err != nil {
+	if !validated {
+		if verr := t.Valid(); verr != nil {
+			if _, err := fmt.Fprintf(w, " (%s)", verr.Error()); err != nil {
 				return err
 			}
-		} else {
-			// Something is wrong with the value.  Print the error, and the value
-			if _, err := fmt.Fprintf(w, " %#x", t.ValueRaw()); err != nil {
-				return err
-			}
-		}
 
-		return verr
+			if errors.Is(verr, ErrHeaderTruncated) {
+				// print the err, and as much of the truncated header as we have
+				if _, err := fmt.Fprintf(w, " %#x", []byte(t)); err != nil {
+					return err
+				}
+			} else {
+				// Something is wrong with the value.  Print the error, and the value
+				if _, err := fmt.Fprintf(w, " %#x", t.ValueRaw()); err != nil {
+					return err
+				}
+			}
+
+			return verr
+		}
 	}
 
 	switch typ {
@@ -1095,13 +1166,13 @@ func Print(w io.Writer, prefix, indent string, t TTLV) error {
 				return err
 			}
 
-			if err := Print(w, currIndent, indent, s); err != nil {
+			if err := printTTLV(w, currIndent, indent, s, true); err != nil {
 				// an error means we've hit invalid bytes in the stream
 				// there are no markers to pick back up again, so we have to give up
 				return err
 			}
 
-			s = s.Next()
+			s = s.nextUnchecked()
 		}
 	case TypeEnumeration:
 		if _, err := fmt.Fprint(w, " ", DefaultRegistry.FormatEnum(tag, uint32(t.ValueEnumeration()))); err != nil {
@@ -1130,9 +1201,6 @@ func Print(w io.Writer, prefix, indent string, t TTLV) error {
 // the segments of the TTLV.  Like Print, this is safe to call even on invalid TTLV
 // values.  An error will only be returned if there is a problem with the writer.
 func PrintPrettyHex(w io.Writer, prefix, indent string, t TTLV) error {
-	currIndent := prefix
-	b := []byte(t)
-
 	if t.ValidHeader() != nil {
 		// print the entire value as hex, un-indented
 		_, err := fmt.Fprint(w, hex.EncodeToString(t))
@@ -1142,10 +1210,18 @@ func PrintPrettyHex(w io.Writer, prefix, indent string, t TTLV) error {
 
 	if t.Valid() != nil {
 		// print the header, then dump the rest of the value on the next line
-		_, err := fmt.Fprintf(w, "%s%x | %x | %x\n%x", currIndent, b[0:3], b[3:4], b[4:8], b[8:])
+		b := []byte(t)
+		_, err := fmt.Fprintf(w, "%s%x | %x | %x\n%x", prefix, b[0:3], b[3:4], b[4:8], b[8:])
 
 		return err
 	}
+
+	return printPrettyHexValid(w, prefix, indent, t)
+}
+
+func printPrettyHexValid(w io.Writer, prefix, indent string, t TTLV) error {
+	currIndent := prefix
+	b := []byte(t)
 
 	if t.Type() != TypeStructure {
 		// print the entire value
@@ -1168,13 +1244,13 @@ func PrintPrettyHex(w io.Writer, prefix, indent string, t TTLV) error {
 			return werr
 		}
 
-		if err := PrintPrettyHex(w, currIndent, indent, s); err != nil {
+		if err := printPrettyHexValid(w, currIndent, indent, s); err != nil {
 			// an error means we've hit invalid bytes in the stream
 			// there are no markers to pick back up again, so we have to give up
 			return err
 		}
 
-		s = s.Next()
+		s = s.nextUnchecked()
 	}
 
 	return nil
