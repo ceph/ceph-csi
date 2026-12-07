@@ -94,7 +94,7 @@ func (cs *cephfsControllerServer) createBackingVolume(
 	if sID != nil {
 		err = parentVolOpt.CopyEncryptionConfig(ctx, volOptions, sID.SnapshotID, vID.VolumeID)
 		if err != nil {
-			return status.Error(codes.Internal, err.Error())
+			return util.StatusFromCephError(err, codes.Internal)
 		}
 
 		return cs.createBackingVolumeFromSnapshotSource(ctx, volOptions, parentVolOpt, volClient, sID, secrets)
@@ -103,7 +103,7 @@ func (cs *cephfsControllerServer) createBackingVolume(
 	if parentVolOpt != nil {
 		err = parentVolOpt.CopyEncryptionConfig(ctx, volOptions, pvID.VolumeID, vID.VolumeID)
 		if err != nil {
-			return status.Error(codes.Internal, err.Error())
+			return util.StatusFromCephError(err, codes.Internal)
 		}
 
 		return cs.createBackingVolumeFromVolumeSource(ctx, parentVolOpt, volClient, pvID)
@@ -112,7 +112,7 @@ func (cs *cephfsControllerServer) createBackingVolume(
 	if err = volClient.CreateVolume(ctx); err != nil {
 		log.ErrorLog(ctx, "failed to create volume %s: %v", volOptions.RequestName, err)
 
-		return status.Error(codes.Internal, err.Error())
+		return util.StatusFromCephError(err, codes.Internal)
 	}
 
 	return nil
@@ -211,7 +211,7 @@ func (cs *cephfsControllerServer) checkContentSource(
 				return nil, nil, nil, status.Error(codes.InvalidArgument, err.Error())
 			}
 
-			return nil, nil, nil, status.Error(codes.Internal, err.Error())
+			return nil, nil, nil, util.StatusFromCephError(err, codes.Internal)
 		}
 
 		return volOpt, nil, sid, nil
@@ -222,10 +222,10 @@ func (cs *cephfsControllerServer) checkContentSource(
 			volID, nil, req.GetSecrets(), cs.ClusterName)
 		if err != nil {
 			if !errors.Is(err, cerrors.ErrVolumeNotFound) {
-				return nil, nil, nil, status.Error(codes.NotFound, err.Error())
+				return nil, nil, nil, util.StatusFromCephError(err, codes.NotFound)
 			}
 
-			return nil, nil, nil, status.Error(codes.Internal, err.Error())
+			return nil, nil, nil, util.StatusFromCephError(err, codes.Internal)
 		}
 
 		return parentVol, pvID, nil, nil
@@ -332,7 +332,7 @@ func (cs *cephfsControllerServer) CreateVolume(
 	if err != nil {
 		log.ErrorLog(ctx, "validation and extraction of volume options failed: %v", err)
 
-		return nil, status.Error(codes.InvalidArgument, err.Error())
+		return nil, util.StatusFromCephError(err, codes.InvalidArgument)
 	}
 	defer volOptions.Destroy()
 
@@ -366,7 +366,7 @@ func (cs *cephfsControllerServer) CreateVolume(
 				return nil, status.Error(codes.NotFound, err.Error())
 			}
 
-			return nil, status.Error(codes.Internal, err.Error())
+			return nil, util.StatusFromCephError(err, codes.Internal)
 		}
 	}
 
@@ -376,7 +376,7 @@ func (cs *cephfsControllerServer) CreateVolume(
 			return nil, status.Error(codes.Aborted, err.Error())
 		}
 
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	// TODO return error message if requested vol size greater than found volume return error
@@ -393,7 +393,7 @@ func (cs *cephfsControllerServer) CreateVolume(
 					log.ErrorLog(ctx, "failed to delete volume %s: %v", requestName, purgeErr)
 					// All errors other than ErrVolumeNotFound should return an error back to the caller
 					if !errors.Is(purgeErr, cerrors.ErrVolumeNotFound) {
-						return nil, status.Error(codes.Internal, purgeErr.Error())
+						return nil, util.StatusFromCephError(purgeErr, codes.Internal)
 					}
 				}
 				errUndo := store.UndoVolReservation(ctx, volOptions, *vID, secret)
@@ -403,7 +403,7 @@ func (cs *cephfsControllerServer) CreateVolume(
 				}
 				log.ErrorLog(ctx, "failed to expand volume %s: %v", fsutil.VolumeID(vID.FsSubvolName), err)
 
-				return nil, status.Error(codes.Internal, err.Error())
+				return nil, util.StatusFromCephError(err, codes.Internal)
 			}
 		}
 
@@ -411,7 +411,7 @@ func (cs *cephfsControllerServer) CreateVolume(
 			// Set metadata on restart of provisioner pod when subvolume exist
 			err = volClient.SetAllMetadata(metadata)
 			if err != nil {
-				return nil, status.Error(codes.Internal, err.Error())
+				return nil, util.StatusFromCephError(err, codes.Internal)
 			}
 		}
 
@@ -431,7 +431,7 @@ func (cs *cephfsControllerServer) CreateVolume(
 	// Reservation
 	vID, err = store.ReserveVol(ctx, volOptions, secret)
 	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	defer func() {
@@ -453,7 +453,7 @@ func (cs *cephfsControllerServer) CreateVolume(
 			return nil, status.Error(codes.Aborted, err.Error())
 		}
 
-		return nil, err
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	volClient := core.NewSubVolume(volOptions.GetConnection(),
@@ -476,12 +476,12 @@ func (cs *cephfsControllerServer) CreateVolume(
 					// the subvolume info.
 					err = nil
 
-					return nil, status.Error(codes.Internal, purgeErr.Error())
+					return nil, util.StatusFromCephError(purgeErr, codes.Internal)
 				}
 			}
 			log.ErrorLog(ctx, "failed to get subvolume path %s: %v", vID.FsSubvolName, err)
 
-			return nil, status.Error(codes.Internal, err.Error())
+			return nil, util.StatusFromCephError(err, codes.Internal)
 		}
 
 		// Set Metadata on PV Create
@@ -492,7 +492,7 @@ func (cs *cephfsControllerServer) CreateVolume(
 				log.ErrorLog(ctx, "failed to delete volume %s: %v", vID.FsSubvolName, purgeErr)
 			}
 
-			return nil, status.Error(codes.Internal, err.Error())
+			return nil, util.StatusFromCephError(err, codes.Internal)
 		}
 	}
 
@@ -577,7 +577,7 @@ func (cs *cephfsControllerServer) DeleteVolume(
 
 		// All errors other than ErrVolumeNotFound should return an error back to the caller
 		if !errors.Is(err, cerrors.ErrVolumeNotFound) {
-			return nil, status.Error(codes.Internal, err.Error())
+			return nil, util.StatusFromCephError(err, codes.Internal)
 		}
 
 		// If error is ErrImageNotFound then we failed to find the subvolume, but found the imageOMap
@@ -589,7 +589,7 @@ func (cs *cephfsControllerServer) DeleteVolume(
 		defer cs.VolumeLocks.Release(volOptions.RequestName)
 
 		if err = store.UndoVolReservation(ctx, volOptions, *vID, secrets); err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
+			return nil, util.StatusFromCephError(err, codes.Internal)
 		}
 
 		return &csi.DeleteVolumeResponse{}, nil
@@ -617,7 +617,7 @@ func (cs *cephfsControllerServer) DeleteVolume(
 	}
 
 	if err := store.UndoVolReservation(ctx, volOptions, *vID, secrets); err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+		return nil, util.StatusFromCephError(err, codes.Internal)
 	}
 
 	log.DebugLog(ctx, "cephfs: successfully deleted volume %s", volID)
@@ -655,7 +655,7 @@ func (cs *cephfsControllerServer) cleanUpBackingVolume(
 			}
 
 			if !errors.Is(err, cerrors.ErrVolumeNotFound) {
-				return status.Error(codes.Internal, err.Error())
+				return util.StatusFromCephError(err, codes.Internal)
 			}
 		}
 
@@ -672,7 +672,7 @@ func (cs *cephfsControllerServer) cleanUpBackingVolume(
 			return status.Error(codes.Aborted, err.Error())
 		}
 
-		return status.Error(codes.Internal, err.Error())
+		return util.StatusFromCephError(err, codes.Internal)
 	}
 
 	if !backingSnapNeedsDelete {
@@ -699,7 +699,7 @@ func (cs *cephfsControllerServer) cleanUpBackingVolume(
 		}
 
 		if fatalErr {
-			return status.Error(codes.Internal, err.Error())
+			return util.StatusFromCephError(err, codes.Internal)
 		}
 	} else {
 		snapClient := core.NewSnapshot(snapParentVolOptions.GetConnection(), snapID.FsSnapshotName,
@@ -707,7 +707,7 @@ func (cs *cephfsControllerServer) cleanUpBackingVolume(
 
 		err = deleteSnapshotAndUndoReservation(ctx, snapClient, snapParentVolOptions, snapID, cr)
 		if err != nil {
-			return status.Error(codes.Internal, err.Error())
+			return util.StatusFromCephError(err, codes.Internal)
 		}
 	}
 
@@ -1643,7 +1643,7 @@ func applyMutableParameters(
 		if err = volClient.PinVolume(ctx, pinType, pinSetting); err != nil {
 			log.ErrorLog(ctx, "failed to pin subvolume %s: %v", volID, err)
 
-			return status.Error(codes.Internal, err.Error())
+			return util.StatusFromCephError(err, codes.Internal)
 		}
 		log.DebugLog(ctx, "cephfs: subvolume %s pinned with type=%s setting=%s",
 			volID, pinType, pinSetting)
