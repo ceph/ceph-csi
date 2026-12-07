@@ -24,6 +24,7 @@ Devin Ridge ([@dridge93](https://github.com/dridge93)).
 - [Driver coverage](#driver-coverage)
 - [Nodes without topology labels](#nodes-without-topology-labels)
 - [Backward compatibility and upgrade](#backward-compatibility-and-upgrade)
+- [Lab validation](#lab-validation-5177-test-reports)
 - [Test plan](#test-plan)
 - [Open questions](#open-questions)
 - [Phased PR plan](#phased-pr-plan)
@@ -457,10 +458,11 @@ Proposal for the first version, which needs no change in Kubernetes:
    (`api/deploy/kubernetes/csi-config-map.go#L23-L70`).
 1. **Resolution order** in the driver, for any operation on a volume or
    snapshot with cluster `X`:
-   1. secrets in the request, if present (this keeps today's single-cluster
-      classes unchanged);
-   1. the reference of cluster `X` in the ConfigMap, read with `k8s.GetSecret`;
-   1. an optional hint in the volume context (below), for stage only.
+
+    1. secrets in the request, if present (this keeps today's single-cluster
+       classes unchanged);
+    1. the reference of cluster `X` in the ConfigMap, read with `k8s.GetSecret`;
+    1. an optional hint in the volume context (below), for stage only.
 1. **Volume context hint (dridge93's idea).** dridge93's branch stores the secret
    name of the selected cluster in the volume context at `CreateVolume`
    (`clusterSecretName`) and uses it at `NodeStageVolume`
@@ -557,6 +559,141 @@ others wrap.
   versions can still decode the volume ID and read `clusterID` from the volume
   context, but this was not tested.
 
+## Lab validation (#5177 test reports)
+
+The scenarios below come from [@RaminNietzsche](https://github.com/RaminNietzsche)'s
+multi-zone lab work on
+[#5177](https://github.com/ceph/ceph-csi/issues/5177): an early PoC on the
+akaitux multi-AZ fork
+([comment](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7063813750)),
+then four test-report comments against WMP's branch
+`feature/topology-aware-volume-accessibility` @ `71c21e11`
+([1/4 overview](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7201091466),
+[2/4 findings](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7201094043),
+[3/4 upstream e2e](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7201096367),
+[4/4 build-fix](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7201098974)).
+Those reports exercised the v1 `clusterIDs` StorageClass format; this proposal
+maps the same behaviours and defects to Option B (`topologyID` in the
+StorageClass, cluster list in the CSI config).
+
+### Lab topology (Phase 2)
+
+One Kubernetes cluster, three logical zones, three independent Rook/Ceph
+clusters (no stretch, no mirroring). Workers carry
+`topology.kubernetes.io/zone`; the control-plane node has no zone label (this
+exposed defect **b**). StorageClasses use
+`volumeBindingMode: WaitForFirstConsumer`, node plugins run with
+`--domainlabels=topology.kubernetes.io/zone`, and external-provisioner v6.3.0
+(for the WMP branch tests, an older v5.x was also used in the earlier PoC).
+
+```mermaid
+flowchart TB
+  subgraph kindCluster["Kubernetes cluster — 3 zones"]
+    CP["1 control-plane<br/>no zone label"]
+    WA["worker<br/>topology.kubernetes.io/zone=zone-a"]
+    WB["worker<br/>topology.kubernetes.io/zone=zone-b"]
+    WC["worker<br/>topology.kubernetes.io/zone=zone-c"]
+  end
+  CA["Ceph cluster-a<br/>serves zone-a"]
+  CB["Ceph cluster-b<br/>serves zone-b"]
+  CC["Ceph cluster-c<br/>serves zone-c"]
+  WA --> CA
+  WB --> CB
+  WC --> CC
+```
+
+### WaitForFirstConsumer provisioning flow
+
+With delayed binding, the scheduler picks a node first; the external-provisioner
+places that node's topology **first** in `accessibility_requirements.preferred`,
+but still lists other zones later in `Preferred` (and in `Requisite`). The driver
+must therefore use **only the first** `Preferred` entry for cluster selection
+(see [Cluster selection](#cluster-selection) and TC-11).
+
+```mermaid
+sequenceDiagram
+  participant User
+  participant API as Kubernetes API
+  participant Sched as Scheduler
+  participant Prov as external-provisioner
+  participant CSI as Ceph-CSI
+  participant CM as ceph-csi-config
+  participant Ceph as Zone-local Ceph
+
+  User->>API: PVC (WFFC StorageClass, topologyID)
+  User->>API: Pod scheduled
+  Sched->>API: Pod → node in zone-b
+  API->>Prov: CreateVolume (selected node, topology req)
+  Note over Prov: Preferred = zone-b, zone-a, zone-c, …
+  Prov->>CSI: CreateVolume + accessibility_requirements
+  CSI->>CM: List clusters for topologyID
+  CSI->>CSI: Match first Preferred only (zone-b)
+  CSI->>Ceph: Create volume in cluster-b
+  CSI->>Prov: PV topology + volume context clusterID
+  Prov->>API: PV with nodeAffinity for zone-b
+```
+
+### Test cases exercised in the lab
+
+| ID | Scenario | Expected outcome (lab) |
+| --- | --- | --- |
+| TC-01..03 | Per-zone RBD and CephFS provisioning | PV `clusterID` matches zone cluster; backend object only there; `nodeAffinity` on zone segment |
+| TC-04 | StatefulSet across three zones | Recreated pod stays in its zone |
+| TC-05A/B | Same-zone snapshot, restore, clone | Data checksum matches |
+| TC-05C | Cross-zone restore/clone | Must fail clearly; nothing created in wrong cluster (was defect **d**) |
+| TC-05D | Per-cluster node-stage / expand secrets | Node plugin must not use provisioner creds (was defect **c**) |
+| TC-06 | Online expand | RBD and CephFS |
+| TC-07 | Delete / reclaim | No orphan images or subvolumes |
+| TC-08 | Nodeplugin restart | Re-stage succeeds |
+| TC-09A | One Ceph cluster down | Other zones keep provisioning; zone PVCs Pending until recovery |
+| TC-09B | All nodes in one zone down | Same pinning; no volume moves to another cluster |
+| TC-10 | Add cluster to ConfigMap | Picked up without driver restart |
+| TC-11 | Pod in zone with no configured cluster | Must error, not bind to another zone (was defect **e**) |
+| TC-12..13 | Legacy single-cluster classes | Unchanged, including CephFS without `--domainlabels` |
+| TC-14 | Upgrade from v3.16.2 | Existing PVCs/snapshots OK; new topology PVCs land in correct cluster |
+| TC-15 | 15 PVCs across zones | Each binds in its zone within ~30 s |
+
+### Defects found in fork testing and design response
+
+| ID | Summary (from [2/4](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7201094043)) | Response in this proposal / fork stack |
+| --- | --- | --- |
+| a | CephFS Helm nodeplugin lacks `secrets` RBAC for per-cluster node-stage | Chart grants `get` on secrets when not using least-privilege RBAC; deploy manifest already matched |
+| b | CephFS provisioner fatal on control-plane without zone label | Controller does not call `GetTopologyFromDomainLabels` on its own node; capability from `HasTopology()` only when `--domainlabels` is set |
+| c | Per-cluster node-stage / expand secrets ignored; node uses provisioner secret | ConfigMap `provisionerSecretRef` / `nodeStageSecretRef`; driver resolution order; optional volume-context hint per dridge93 |
+| d | Cross-zone restore: endless `rados: ret=-13` | `ValidateRestoreClusterMatch` with explicit InvalidArgument message |
+| e | TC-11: wrong cluster when later `Preferred` zones match | `SelectClusterByTopology` uses first `Preferred` only; unit regression test |
+| f | CephFS Immediate binding picks arbitrary cluster | Reject nil topology when `topologyID` set; CephFS `--immediate-topology=false` in chart and manifest |
+| g | Opaque errors (snapshot secret, unreachable cluster) | Propagate `k8s.GetSecret` errors instead of "provided secret is empty" (RBD follow-up in stack) |
+
+TC-11 root cause (fork walked all `Preferred` segments):
+
+```mermaid
+flowchart TD
+  req["WFFC PVC, pod pinned to zone-c<br/>clusters configured only for zones a and b"]
+  pref["Preferred from external-provisioner:<br/>zone-c first, then zone-a and zone-b"]
+  req --> pref
+  pref --> cur{"Fork bug: first cluster entry<br/>matching any Preferred segment"}
+  cur -->|"zone-a matches"| bug["PV in cluster-a, zone-a affinity<br/>pod never runs"]
+  pref --> want{"Fix: only first Preferred entry zone-c"}
+  want -->|"no cluster serves zone-c"| err["InvalidArgument:<br/>no cluster for topology"]
+```
+
+### Early PoC notes (akaitux fork)
+
+Before the WMP branch tests, the same 3-zone / 3-Ceph layout was run on
+`akaitux/ceph-csi-multiaz` (`v3.16.2-multiaz`). Findings that informed this
+design: blast-radius isolation (not storage HA) on zone loss; dependency on WFFC
+and `Preferred` ordering; per-cluster secrets via volume context; snapshot restore
+pinned to source cluster. See the
+[PoC comment](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7063813750)
+and [write-up](https://dev.to/raminnietzsche/one-kubernetes-cluster-three-zones-three-cephs-we-pulled-the-plug-on-a-zone-4kbg).
+
+Phase 1 on the WMP branch image: upstream `make run-e2e` passed for CephFS/NFS;
+full RBD passed after environmental AppArmor/trash-timeout fixes (not branch
+regressions) — [3/4](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7201096367).
+Branch head required restoring `GetControllerExpandSecretRefForCluster` — [4/4](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7201098974),
+delivered as [WMP/ceph-csi#2](https://github.com/WMP/ceph-csi/pull/2).
+
 ## Test plan
 
 Unit tests (new, no cluster needed):
@@ -570,25 +707,15 @@ Unit tests (new, no cluster needed):
 - `validateVolumeReq` with and without `topologyID`.
 - Existing tests for `topologyConstrainedPools` must keep passing.
 
-E2E (the multi-cluster scenarios do not exist in the current e2e; Ceph-CSI e2e
-runs on a single Rook cluster). Proposed scenarios, using a Kubernetes cluster
-with nodes labelled in three zones and three independent Ceph clusters (the lab
-that produced reports 1/4 to 4/4 can be the reference setup):
+E2E (multi-cluster scenarios are not in upstream CI today; Ceph-CSI e2e runs on
+one Rook cluster). Re-run the lab matrix above (TC-01..TC-15) on a candidate
+implementation using the
+[Phase 2 topology](#lab-topology-phase-2). Minimum bar before merge:
 
-1. Per-zone provisioning for RBD and CephFS: PV `clusterID`, backend image or
-   subvolume only in the zone's cluster, PV `nodeAffinity` matches.
-1. StatefulSet spread over three zones; a recreated Pod returns to its zone.
-1. Same-zone snapshot, restore and clone, data verified. Cross-zone restore fails
-   with the clear error and creates nothing in the wrong cluster.
-1. Online expand, delete and reclaim leave no leftovers.
-1. Per-cluster secrets: a deliberately wrong node-stage secret must fail the
-   mount; the provisioner secret must not be used by the node plugin.
-1. No cluster for the zone: clear error, no PV.
-1. Immediate binding: clear error (RBD and CephFS).
-1. Zone outage: stop all nodes of one zone, or one Ceph cluster; other zones keep
-   provisioning, existing PVCs stay pinned and recover.
-1. Adding a cluster to the ConfigMap is picked up without restart.
-1. Upgrade from the previous release and legacy single-cluster classes.
+1. TC-01..03, TC-04, TC-05A/B/C/D, TC-06..TC-11, TC-14 (map to numbered list in
+   [Lab validation](#lab-validation-5177-test-reports)).
+1. TC-09A/B zone outage behaviour (acceptance for #5177 item 2).
+1. Legacy single-cluster and upgrade (TC-12..14).
 
 Whether CI can host three Ceph clusters is an open question (see below).
 An interim option is a separate, manually triggered job, or the documented lab
