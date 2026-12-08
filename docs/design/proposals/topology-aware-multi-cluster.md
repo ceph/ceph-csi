@@ -21,6 +21,7 @@ Devin Ridge ([@dridge93](https://github.com/dridge93)).
 - [Volume binding mode](#volume-binding-mode)
 - [Per-operation behaviour](#per-operation-behaviour)
 - [Per-cluster secrets](#per-cluster-secrets)
+- [Per-cluster secrets — security model](#per-cluster-secrets--security-model)
 - [Driver coverage](#driver-coverage)
 - [Nodes without topology labels](#nodes-without-topology-labels)
 - [Backward compatibility and upgrade](#backward-compatibility-and-upgrade)
@@ -261,94 +262,143 @@ Cons:
   Rakshith-R asked to avoid (do not overload `clusterID`-style parameters with
   lists).
 
-#### Option B: ConfigMap entries with a `topologyID` (Rakshith-R, #5986)
+#### Option B: dedicated topology ConfigMap and `topologyGroup` (revision)
 
-Rakshith-R suggested to reuse the existing ConfigMap and add optional topology
-parameters
-([comment](https://github.com/ceph/ceph-csi/pull/5986#issuecomment-4205447100)):
-a `topologyID` in the StorageClass, filtering of the ConfigMap by it, matching
-of the topology domain labels, and using the `clusterID` of the match. I read
-this as the following (**[UNCERTAIN]**: this is my interpretation of a short
-  comment; maintainers should confirm wording before merge).
+An earlier draft of this proposal put `topologyGroup` and `topologyDomainLabels`
+on each entry of the existing `ceph-csi-config` ConfigMap. Per review feedback
+([PR #6788](https://github.com/ceph/ceph-csi/pull/6788), @Madhu-1), **topology
+metadata should live in a separate ConfigMap** so a bad or incomplete topology
+object cannot break single-cluster provisioning that only reads
+`ceph-csi-config`.
 
-ConfigMap (`config.json`): each cluster entry gains two optional fields.
+Rakshith-R's intent still applies: a StorageClass parameter names the topology
+group; the driver matches domain labels and binds the volume to one `clusterID`
+([#5986 comment](https://github.com/ceph/ceph-csi/pull/5986#issuecomment-4205447100)).
+The maintainer suggested naming that parameter **`topologyGroup`**, not
+`topologyID`; this document uses `topologyGroup`.
+
+**Object split (three layers):**
+
+1. **`ceph-csi-config`** (unchanged role): per-cluster monitors, subvolume
+   groups, `readAffinity`, publish-secret references, RBD/NFS/NVMe-oF blocks —
+   everything that is already there today (`api/deploy/kubernetes/csi-config-map.go`).
+1. **`ceph-csi-topology-config`** (**[UNCERTAIN]**: final name; must not collide
+   with operator/Rook conventions): lists **topology groups** and their members.
+   Each member references a `clusterID` that must already exist in
+   `ceph-csi-config`. It does **not** duplicate monitors or reinvents
+   StorageClass parameters (see table below).
+1. **StorageClass / snapshot classes**: driver parameters users set per class
+   (`pool`, encryption, NFS/NVMe-oF knobs) plus `topologyGroup` instead of
+   `clusterID` for multi-cluster classes.
+
+**Topology ConfigMap schema** (`topology.json` in the ConfigMap data key,
+**[UNCERTAIN]** whether the key name matches `config.json` style):
 
 ```json
-[
-  {
-    "clusterID": "cluster-a",
-    "monitors": ["10.0.1.1:6789"],
-    "topologyID": "zones",
-    "topologyDomainLabels": [ {"zone": "zone-a"} ],
-    "rbd": {
-      "pool": "replicapool",
-      "provisionerSecretRef": {"name": "secret-a", "namespace": "ceph-csi"},
-      "nodeStageSecretRef":   {"name": "node-a",   "namespace": "ceph-csi"}
+{
+  "topologyGroups": [
+    {
+      "name": "zones",
+      "members": [
+        {
+          "clusterID": "cluster-a",
+          "topologyDomainLabels": [ {"zone": "zone-a"} ],
+          "provisionerSecretRef": {"name": "secret-a", "namespace": "ceph-csi"},
+          "nodeStageSecretRef":   {"name": "node-a",   "namespace": "ceph-csi"}
+        },
+        {
+          "clusterID": "cluster-b",
+          "topologyDomainLabels": [ {"zone": "zone-b"}, {"zone": "zone-c"} ]
+        }
+      ]
     }
-  },
-  {
-    "clusterID": "cluster-b",
-    "monitors": ["10.0.2.1:6789"],
-    "topologyID": "zones",
-    "topologyDomainLabels": [ {"zone": "zone-b"}, {"zone": "zone-c"} ]
-  }
-]
+  ]
+}
 ```
 
-StorageClass: no `clusterID`, one new parameter.
+**StorageClass** (no `clusterID`; one new parameter):
 
 ```yaml
 parameters:
-  topologyID: zones
-  pool: replicapool        # default, may be overridden per cluster
+  topologyGroup: zones
+  pool: replicapool
+  # dataPool, fsName, encryption, NFS/NVMe-oF parameters stay here — see table
 ```
 
 Semantics:
 
-- `topologyID` is a group name. The driver only considers ConfigMap entries
-  with that `topologyID`.
-- `topologyDomainLabels` is a list of alternatives (OR). Inside one item,
-  all keys must match (AND), which allows `region` plus `zone`.
-- Keys are label names *without* the driver prefix (`zone`), exactly like the
-  existing `extractDomainsFromlabels` does (`topology.go#L247`), so the same
-  entry works for RBD and CephFS.
-- `clusterID` is **not** a StorageClass parameter any more for these classes.
-  The driver derives it, and writes it into the volume context and the volume ID,
-  so every existing code path that reads `clusterID` keeps working.
+- `topologyGroup` selects one object in `topologyGroups[]` by `name`.
+- Each **member** references `clusterID` for monitors and cluster options in
+  `ceph-csi-config` (`internal/util/csiconfig.go`). If the ID is missing there,
+  provisioning fails with a clear error (misconfiguration).
+- `topologyDomainLabels` is a list of alternatives (OR). Inside one item, all
+  keys must match (AND).
+- Keys are label names *without* the driver prefix (`zone`), like
+  `extractDomainsFromlabels` (`internal/util/topology.go`).
+- The driver writes the chosen `clusterID` into the volume context and volume ID.
+
+**Failure isolation:** if `ceph-csi-topology-config` is missing, invalid JSON,
+or inconsistent, only StorageClasses that set `topologyGroup` fail. Classes with
+a plain `clusterID` and legacy `ceph-csi-config` entries keep working.
+
+**Deployment / Helm / csi-operator** (**[UNCERTAIN]** — needs operator review):
+
+- Mount the topology ConfigMap alongside `ceph-csi-config` on controller and
+  node plugins (second volume + read-only mount path).
+- New flag or env var, for example `--topology-config=/etc/ceph-csi-topology/topology.json`
+  (**[UNCERTAIN]**: exact flag name).
+- Rook and **ceph-csi-operator** would generate both objects: cluster monitors
+  in `ceph-csi-config`, zone→cluster mapping in `ceph-csi-topology-config`.
+  Whether the operator owns one merged CRD or two ConfigMaps is an open question
+  (see [Open questions](#open-questions)).
 
 Pros:
 
-- One place describes a cluster (monitors, topology, pool, secrets), and the
-  ConfigMap is already the object that Rook and the ceph-csi-operator generate
-  and update without restarts.
-- Adding a zone or cluster does not touch StorageClasses.
-- Small, readable StorageClasses; no YAML in a string.
-- Same entry for RBD, CephFS, and (later) NFS and NVMe-oF.
-- Consistent with the existing per-cluster options in the ConfigMap
-  (`readAffinity`, `netNamespaceFilePath`, `controllerPublishSecretRef`, ...).
+- Blast radius of topology misconfiguration is limited to topology classes.
+- `ceph-csi-config` stays the single place for Ceph cluster endpoints.
+- Readable StorageClasses without YAML-in-a-string (Option A problem).
+- Same topology group entry can target RBD, CephFS, and later NFS / NVMe-oF.
 
 Cons:
 
-- ConfigMap schema change (new optional fields). Rook and the ceph-csi-operator
-  must learn to generate them **[UNCERTAIN]**: not checked with those projects.
-- The StorageClass alone no longer shows which clusters it can use.
-- Removing a cluster from the ConfigMap breaks provisioning for classes that
-  used it, which is the same behaviour as removing the `clusterID` entry today.
+- Two ConfigMaps to deploy and keep consistent (`clusterID` in both).
+- Operator/Rook work is larger than adding optional fields to one map.
 
-#### Recommendation: Option B
+#### StorageClass vs topology ConfigMap vs `ceph-csi-config`
 
-Option B follows what the maintainers asked for in #5986 (do not overload
-`clusterID`, reuse the ConfigMap, bind the PVC to one `clusterID`), keeps one
-source of truth per cluster, and does not force a new StorageClass per change.
-The cost is a ConfigMap schema extension, which is additive and optional.
+Administrators should not copy StorageClass parameters into the topology
+ConfigMap. The table is the intended split for version 1.
 
-The tested code of Option A is still very valuable: cluster selection, the
-returned `AccessibleTopology` (including multiple zones per cluster), the
-CephFS topology capability, the per-cluster secret handling and the unit
-tests should be carried over, with the *source of the cluster list* changed from
-the StorageClass to the ConfigMap. Whether to additionally keep Option A as an
-alternative syntax is an open question (see [Open questions](#open-questions));
-my suggestion is not to, to keep one way of doing it.
+| Concern | StorageClass parameters | `ceph-csi-topology-config` | `ceph-csi-config` |
+| --- | --- | --- | --- |
+| Multi-cluster grouping | `topologyGroup` (replaces `clusterID`) | Group `name` + member list | — |
+| Ceph monitors / cluster identity | — | Member `clusterID` (reference only) | `clusterID`, `monitors`, … |
+| Topology domain mapping | — | `topologyDomainLabels` per member | — |
+| RBD pool / data pool | `pool`, `dataPool` (primary) | Optional per-member override **only** when clusters use different pool names | Optional per-cluster `rbd` defaults **[UNCERTAIN]** |
+| CephFS | `fsName`, `volumeNamePrefix`, … | Optional `fsName` override per member if pools differ | `cephfs` block per cluster |
+| Encryption / KMS | `encryptionKMS`, secrets in SC | — | — |
+| NFS export options | NFS driver SC parameters | — | NFS block per cluster |
+| NVMe-oF gateway | NVMe-oF SC parameters | — | NVMe-oF block per cluster |
+| Per-cluster CSI secrets | No `*-secret-*` on topology SCs | `provisionerSecretRef`, `nodeStageSecretRef` | Existing publish refs |
+| In-pool topology | `topologyConstrainedPools` | — | — |
+
+If every cluster uses the same pool name, the StorageClass `pool` value applies
+unchanged. If one zone's cluster uses a different pool, a single optional field
+on that **member** overrides the class default for provisioning in that cluster
+only — not a second copy of the whole StorageClass.
+
+#### Recommendation: Option B (dedicated topology ConfigMap)
+
+Option B follows #5986 guidance (do not overload `clusterID`, bind each volume
+to one cluster, use domain labels) while keeping `ceph-csi-config` stable.
+Fork prototypes used optional fields on `ceph-csi-config`; implementation PRs
+should migrate to the split above.
+
+The tested code of Option A is still valuable: cluster selection,
+`AccessibleTopology`, CephFS capability, secrets, and unit tests should carry
+over, with the cluster list read from `ceph-csi-topology-config` instead of the
+StorageClass or `ceph-csi-config`. Whether to keep Option A syntax is an open
+question; recommendation remains **one** multi-cluster syntax (`topologyGroup`).
 
 ### Cluster selection
 
@@ -365,8 +415,8 @@ code).
 
 Proposed rules:
 
-1. Candidates are the ConfigMap entries whose `topologyID` equals the
-   StorageClass `topologyID`.
+1. Candidates are the **members** of the topology group named by the
+   StorageClass `topologyGroup` parameter (from `ceph-csi-topology-config`).
 1. Use only the **first** entry of `accessibility_requirements.preferred`. The
    CSI spec orders `Preferred` by preference, and the external-provisioner puts
    the selected node first for delayed binding.
@@ -375,8 +425,8 @@ Proposed rules:
    candidate matches if any item matches.
 1. Exactly one candidate must match. Zero matches: fail with
    `InvalidArgument` and a message that names the topology and the
-   `topologyID`, for example
-   `no Ceph cluster with topologyID "zones" serves topology {zone=zone-c}`.
+   `topologyGroup`, for example
+   `no Ceph cluster with topologyGroup "zones" serves topology {zone=zone-c}`.
    More than one match: also fail (a ConfigMap error), naming the clusters,
    instead of picking one silently. Use `InvalidArgument` so the
    external-provisioner surfaces a clear FailedScheduling-style event.
@@ -404,14 +454,29 @@ The selected `clusterID` is added to the volume context, so code that reads
   `deploy/rbd/kubernetes/csi-rbdplugin-provisioner.yaml#L118`) or an arbitrary
   one (hash of the PVC name). The driver must not guess: if the request has no
   `accessibility_requirements`, fail with a clear error
-  (`topologyID requires volumeBindingMode WaitForFirstConsumer`).
+  (`topologyGroup requires volumeBindingMode WaitForFirstConsumer`).
 - The CephFS provisioner must also run with `--immediate-topology=false`.
   Today the CephFS chart and manifests do not set it, and an Immediate
   CephFS PVC then bound to an arbitrary cluster in the lab (report 2/4, item f).
-- With `--strict-topology` or `allowedTopologies` the same rules work, because
-  the first `Preferred` entry is still the selected node's topology.
-  Not covered by CI yet; behaviour should match delayed binding because the
-  first `Preferred` entry is still the selected node topology.
+- **`--strict-topology` and `allowedTopologies` (verified for cluster
+  selection):** For `WaitForFirstConsumer`, external-provisioner **v6.3.0**
+  builds `accessibility_requirements` in
+  [`GenerateAccessibilityRequirements`](https://github.com/kubernetes-csi/external-provisioner/blob/v6.3.0/pkg/controller/topology.go#L168-L308)
+  (pinned in `deploy/rbd/kubernetes/csi-rbdplugin-provisioner.yaml`). With a
+  selected node, non-strict mode sets `Requisite` from `allowedTopologies` (if
+  set) or from aggregated node topologies, then **rotates `Preferred` so the
+  selected node's topology is first** (`topology.go#L291-L294`). With
+  `--strict-topology`, `Preferred` equals `Requisite` and both list only the
+  selected node's topology (`topology.go#L287-L289`); if
+  `allowedTopologies` is set, the provisioner errors when the selected node is
+  not in that set (`topology.go#L215-L228`) before CSI is called.
+  **Cluster selection** therefore still uses only the **first** `Preferred`
+  segment, matching delayed binding without strict mode.
+  **Caveat:** this is different from in-cluster **pool** selection for
+  `topologyConstrainedPools`, which still walks all `Preferred` then
+  `Requisite` entries (`internal/util/topology.go#L196-L210`). Combining
+  `topologyGroup` with `topologyConstrainedPools` remains rejected in version 1.
+  Not covered by multi-cluster CI yet.
 - `Immediate` with `--immediate-topology=true` would technically give a hash
   based spread of PVCs over zones, but the Pod may then be unschedulable. Not
   supported in the first version; it can be revisited.
@@ -424,14 +489,15 @@ different cluster.**
 
 | Operation | Behaviour | Notes |
 | --- | --- | --- |
-| `CreateVolume` (new) | Select cluster as above; reserve the OMAP entry and create the image or subvolume in that cluster; return `AccessibleTopology` and the volume context with `clusterID`. | `validateVolumeReq` must accept a missing `clusterID` when `topologyID` is present. |
+| `CreateVolume` (new) | Select cluster as above; reserve the OMAP entry and create the image or subvolume in that cluster; return `AccessibleTopology` and the volume context with `clusterID`. | `validateVolumeReq` must accept a missing `clusterID` when `topologyGroup` is present. |
 | `CreateVolume` from snapshot or volume (restore/clone) | Cluster of the source (decoded from its ID) must equal the selected cluster, otherwise fail with a clear message ("source is in cluster X, which serves topology Y; requested topology is Z"). Never create in another cluster. | Today the lab saw endless retries with `rados: ret=-13` (report 2/4, item d). The RBD pool-based precedent is `rbd_journal.go#L453-L472`. Users restoring with `WaitForFirstConsumer` need the Pod pinned to the source zone, for example with `nodeSelector` or `allowedTopologies`. Document this. |
 | `DeleteVolume` | Uses the volume ID; no topology involved. | Needs the cluster secret, see [Per-cluster secrets](#per-cluster-secrets). |
 | `ControllerExpandVolume` | Uses the volume ID. | The RPC has no volume context, so the secret must come from the config (below). |
 | `NodeStageVolume` / `NodePublishVolume` | Uses the volume ID and the volume context (`clusterID`). | The node plugin needs the node-stage credentials of that cluster. |
 | `CreateSnapshot` | Uses the source volume ID. The snapshot is in the cluster of the volume. The `clusterID` parameter in `VolumeSnapshotClass` must be optional, and if present and different from the volume's cluster, it is an error. | Today `clusterID` of the class is compared with the source (`internal/cephfs/controllerserver.go#L854-L859`), which cannot work with one class for several clusters. |
 | `DeleteSnapshot` | Uses the snapshot ID. | Per-cluster secret as above. |
-| Group snapshots (`CreateVolumeGroupSnapshot`) | `clusterID` in the `VolumeGroupSnapshotClass` becomes optional and is derived from the source volume IDs. All sources must be in **one** cluster, otherwise fail clearly. | Current validators require `clusterID` (`internal/cephfs/groupcontrollerserver.go#L65`). **[UNCERTAIN]**: the RBD group snapshot manager (`internal/rbd/manager.go`) was not read in detail. |
+| `CreateVolumeGroupSnapshot` | **Single cluster only.** Decode each `source_volume_id` to a `clusterID`. If any differ, fail with `InvalidArgument` and a message such as `volume group snapshot sources span clusters X and Y; multi-cluster group snapshots are not supported`. If all match, use that cluster (and its per-member secrets). `VolumeGroupSnapshotClass` gains optional `topologyGroup` and must not set `clusterID` for topology classes; if both `topologyGroup` and `clusterID` are set, reject. | Today CephFS requires `clusterID` and `fsName` in class parameters (`internal/cephfs/groupcontrollerserver.go#L63-L71`). RBD group snapshots resolve pools and journals per volume inside one cluster (`internal/rbd/group/`). **Group snapshots across clusters cannot work** with one class — there is no single Ceph backend. |
+| Volume group replication (csi-addons) | **Out of scope for version 1.** Each protected group is tied to one source cluster; failover destination is configured per `clusterID` in `ceph-csi-config` (`internal/util/csiconfig.go`, replication helpers). A topology class does not imply cross-cluster replication. | **[UNCERTAIN]**: interaction with future multi-cluster VolumeGroupReplicationClass parameters. |
 | Volume replication / mirroring (csi-addons) | Out of scope. Unchanged: they already use the volume ID. | **[UNCERTAIN]** whether a multi-cluster class interacts with `clusterid-mapping`. |
 
 ### Per-cluster secrets
@@ -499,12 +565,45 @@ Proposal for the first version, which needs no change in Kubernetes:
 1. **Errors.** If the secret cannot be read, return the real error (not found,
    forbidden), not "provided secret is empty" (report 2/4, item g).
 
+### Per-cluster secrets — security model
+
+Per-cluster secrets are required so the node plugin never uses the provisioner's
+admin credentials ([lab report 2/4, item c](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7201094043)).
+The functional resolution order is in the list above; this section states
+security constraints for review.
+
+1. **Namespace scoping.** `provisionerSecretRef` and `nodeStageSecretRef` must
+   name an explicit `namespace`. The driver reads only that namespace via
+   `k8s.GetSecret` (`internal/util/k8s/secrets.go#L157`). Secrets should live
+   in the ceph-csi or Rook namespace, not kube-system.
+1. **Least-privilege RBAC.** Prefer **Role** + RoleBinding in the secret
+   namespace over a cluster-wide Secret `list` when possible. Where the chart
+   must use a ClusterRole, restrict `resourceNames` to the secret names listed
+   in the topology ConfigMap for that release **[UNCERTAIN]**: whether all
+   secret names are known at Helm render time).
+1. **No cross-cluster reuse.** A secret referenced for `cluster-a` must not
+   contain credentials for another cluster. One Kubernetes Secret per Ceph
+   cluster per role (provisioner vs node-stage) is the recommended layout.
+1. **Missing or forbidden secrets.** Return the API error (`NotFound`,
+   `Forbidden`) to the CSI caller; never fall back to another cluster's secret
+   or to empty credentials (lab defect **g**).
+1. **Rotation.** Changing Secret data does not require a driver restart; the
+   driver reads at operation time. Rotating provisioner secrets may leave
+   in-flight operations retrying until they succeed with new data.
+1. **Logging and leaks.** Controllers already strip secrets from RPC logs
+   (`protosanitizer`). Do not log secret names from the topology ConfigMap at
+   default verbosity unless needed for support; volume context secret hints
+   (if enabled) appear in PV objects — treat PV RBAC as sensitive.
+
 **Possible Kubernetes follow-up** (not a blocker): ask kubernetes-csi to allow
 the driver to *return* per-volume secret references, for example in
 `CreateVolumeResponse`, that the sidecars would then use for delete, expand,
 snapshot and stage. That would remove the need for the driver to read Secrets
-itself. **[UNCERTAIN]**: no existing KEP or issue was searched; this should be
-raised in the CSI community before relying on it.
+itself. A GitHub issue in
+[kubernetes-csi/external-provisioner](https://github.com/kubernetes-csi/external-provisioner)
+and a short discussion on the kubernetes-csi Slack channel will be opened;
+links will be added here once filed. **[UNCERTAIN]**: no existing KEP was
+searched.
 
 ### Driver coverage
 
@@ -512,7 +611,7 @@ raised in the CSI community before relying on it.
 | --- | --- | --- |
 | RBD | Yes | Cluster selection, relax the `clusterID` requirement, return `AccessibleTopology` (already implemented for pools), secrets as above. |
 | CephFS | Yes | The same, plus things RBD already has: advertise `VOLUME_ACCESSIBILITY_CONSTRAINTS` only when the driver has domain labels (so existing deployments without `--domainlabels` keep working; implemented on the WMP branch as `HasTopology`, `internal/cephfs/identityserver.go#L61`), a topology-aware CephFS controller, `--immediate-topology=false`, and per-cluster `fsName` and subvolume group. |
-| NFS | **No** (explicitly rejected with a clear error if `topologyID` is set) | `internal/nfs/controller/controllerserver.go#L188` forwards `AccessibilityRequirements` to the CephFS controller, so selection would partly work, but the NFS cluster and export configuration are per Ceph cluster and need their own per-cluster settings. **[UNCERTAIN]**: needs an NFS maintainer's view. |
+| NFS | **No** (explicitly rejected with a clear error if `topologyGroup` is set) | `internal/nfs/controller/controllerserver.go#L188` forwards `AccessibilityRequirements` to the CephFS controller, so selection would partly work, but the NFS cluster and export configuration are per Ceph cluster and need their own per-cluster settings. **[UNCERTAIN]**: needs an NFS maintainer's view. |
 | NVMe-oF | **No** (same) | `internal/nvmeof/controller/controllerserver.go#L178` forwards the topology to the RBD controller, but a gateway group is per cluster and the node plugin connects to a gateway. **[UNCERTAIN]**. |
 | NVMe-oF, NFS later | Follow-up | Reuse the same ConfigMap fields. |
 
@@ -541,16 +640,16 @@ others wrap.
 
 ### Backward compatibility and upgrade
 
-- StorageClasses with `clusterID` (and no `topologyID`) behave exactly as today.
+- StorageClasses with `clusterID` (and no `topologyGroup`) behave exactly as today.
   If both are set, `clusterID` wins and a warning is logged, or the request
   is rejected (stricter; avoids silent ambiguity).
-- `topologyConstrainedPools` keeps working. Combining it with `topologyID`
+- `topologyConstrainedPools` keeps working. Combining it with `topologyGroup`
   (cluster *and* pool by topology) is not supported in version 1; reject the
   combination with a clear error.
 - Existing PVs, snapshots and volume IDs are unchanged. The volume ID format
   does not change.
-- ConfigMap fields are all optional. Entries without `topologyID` are never
-  candidates.
+- Legacy `ceph-csi-config` entries are unchanged. Topology groups are optional
+  in `ceph-csi-topology-config`.
 - New `AccessibleTopology` and the CephFS capability only appear when the
   driver is started with `--domainlabels`.
 - Upgrade from `v3.16.2` and downgrade: the lab upgraded PVs and snapshots with
@@ -573,7 +672,7 @@ then four test-report comments against WMP's branch
 [3/4 upstream e2e](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7201096367),
 [4/4 build-fix](https://github.com/ceph/ceph-csi/issues/5177#issuecomment-7201098974)).
 Those reports exercised the v1 `clusterIDs` StorageClass format; this proposal
-maps the same behaviours and defects to Option B (`topologyID` in the
+maps the same behaviours and defects to Option B (`topologyGroup` in the
 StorageClass, cluster list in the CSI config).
 
 ### Lab topology (Phase 2)
@@ -620,13 +719,13 @@ sequenceDiagram
   participant CM as ceph-csi-config
   participant Ceph as Zone-local Ceph
 
-  User->>API: PVC (WFFC StorageClass, topologyID)
+  User->>API: PVC (WFFC StorageClass, topologyGroup)
   User->>API: Pod scheduled
   Sched->>API: Pod → node in zone-b
   API->>Prov: CreateVolume (selected node, topology req)
   Note over Prov: Preferred = zone-b, zone-a, zone-c, …
   Prov->>CSI: CreateVolume + accessibility_requirements
-  CSI->>CM: List clusters for topologyID
+  CSI->>CM: List clusters for topologyGroup
   CSI->>CSI: Match first Preferred only (zone-b)
   CSI->>Ceph: Create volume in cluster-b
   CSI->>Prov: PV topology + volume context clusterID
@@ -662,7 +761,7 @@ sequenceDiagram
 | c | Per-cluster node-stage / expand secrets ignored; node uses provisioner secret | ConfigMap `provisionerSecretRef` / `nodeStageSecretRef`; driver resolution order; optional volume-context hint per dridge93 |
 | d | Cross-zone restore: endless `rados: ret=-13` | `ValidateRestoreClusterMatch` with explicit InvalidArgument message |
 | e | TC-11: wrong cluster when later `Preferred` zones match | `SelectClusterByTopology` uses first `Preferred` only; unit regression test |
-| f | CephFS Immediate binding picks arbitrary cluster | Reject nil topology when `topologyID` set; CephFS `--immediate-topology=false` in chart and manifest |
+| f | CephFS Immediate binding picks arbitrary cluster | Reject nil topology when `topologyGroup` set; CephFS `--immediate-topology=false` in chart and manifest |
 | g | Opaque errors (snapshot secret, unreachable cluster) | Propagate `k8s.GetSecret` errors instead of "provided secret is empty" (RBD follow-up in stack) |
 
 TC-11 root cause (fork walked all `Preferred` segments):
@@ -700,11 +799,11 @@ Unit tests (new, no cluster needed):
 
 - Selection: first `Preferred` only; zero match; multiple match; multiple zones
   per cluster; multi-key labels; prefix-independent matching for RBD and CephFS
-  keys; empty `Preferred`; ConfigMap entries of another `topologyID` ignored.
+  keys; empty `Preferred`; ConfigMap entries of another `topologyGroup` ignored.
   A table-driven regression test for TC-11 (selected zone has no cluster but
   other zones in `Preferred` do).
 - Secret resolution order and errors.
-- `validateVolumeReq` with and without `topologyID`.
+- `validateVolumeReq` with and without `topologyGroup`.
 - Existing tests for `topologyConstrainedPools` must keep passing.
 
 E2E (multi-cluster scenarios are not in upstream CI today; Ceph-CSI e2e runs on
@@ -723,22 +822,23 @@ procedure run by contributors.
 
 ## Open questions
 
-1. **Config model.** Is Option B (ConfigMap plus `topologyID`) what
-   Rakshith-R meant, and acceptable to the maintainers? Should Option A's
-   `clusterIDs` StorageClass syntax be kept in addition? (Recommendation: no.)
-1. **Rook and ceph-csi-operator.** Who generates `topologyID`,
-   `topologyDomainLabels` and the secret references? Does travisn or the operator
-   team agree with the schema? (travisn has asked about the scenario and said
-   he is not against the feature.)
-1. **Secrets.** Is "driver reads the Secret named in the ConfigMap" acceptable
-   for delete, expand and snapshot, given the existing publish-secret precedent?
-   Should a kubernetes-csi change be pursued first? Should the volume context
-   hint be shipped?
+1. **Config model.** Is the **separate** `ceph-csi-topology-config` ConfigMap
+   (versus extending `ceph-csi-config`) acceptable? Is `topologyGroup` the right
+   StorageClass parameter name? Should Option A's `clusterIDs` syntax be kept?
+   (Recommendation: dedicated ConfigMap and `topologyGroup` only.)
+1. **Rook and ceph-csi-operator.** Who generates the topology ConfigMap, wires
+   the mount/flag, and keeps `clusterID` references consistent with
+   `ceph-csi-config`? Does the operator team agree with the schema?
+1. **Secrets.** Is the security model in [Per-cluster secrets — security
+   model](#per-cluster-secrets--security-model) acceptable? Should a
+   kubernetes-csi change be pursued first? Should the volume
+   context hint be shipped?
 1. **Error codes** for no-match and for cross-cluster restore.
 1. **NFS and NVMe-oF**: what per-cluster configuration is needed, and who can
    review it?
-1. **Group snapshots**: derive the cluster from the sources, or require a
-   per-cluster class?
+1. **Group snapshots**: is deriving `clusterID` from all sources (and
+   rejecting cross-cluster) sufficient for `VolumeGroupSnapshotClass` with
+   `topologyGroup`?
 1. **Immediate binding** with `--immediate-topology=true`: ever supported?
 1. **CI**: can the project run a multi-cluster e2e job, and where?
 1. **Node plugin on unlabelled nodes**: keep the fatal error?
@@ -752,16 +852,17 @@ Each step is a small PR that passes CI on its own. Version 1 is complete after
 step 6.
 
 1. **This design document** (this PR). No code.
-1. **Config schema**: add the optional ConfigMap fields (`topologyID`,
-   `topologyDomainLabels`, `provisionerSecretRef`, `nodeStageSecretRef`) and
-   getters with unit tests. No behaviour change.
+1. **Config schema**: add `ceph-csi-topology-config` parsing (`topologyGroup`,
+   members, `topologyDomainLabels`, secret refs) and validation against
+   `ceph-csi-config`; deploy/chart mounts. No provisioning behaviour change yet.
 1. **Selection + RBD `CreateVolume`**: the selection function (including the
    TC-11 test), relaxed `clusterID` validation, `AccessibleTopology`, `clusterID`
    in the volume context, clear errors. Immediate binding rejected.
 1. **Secrets**: resolution order in RBD for create, delete, expand, snapshot and
    stage, RBAC in manifests and charts, the secret error reporting.
 1. **RBD snapshots, restore, clone, group snapshots**: pin to the source
-   cluster, optional `clusterID` in the snapshot classes.
+   cluster; `topologyGroup` on snapshot / group snapshot classes; reject
+   cross-cluster group snapshots.
 1. **CephFS**: topology capability only with domain labels, topology-aware
    controller, `--immediate-topology=false`, per-cluster `fsName`, same
    secrets and snapshot handling.
