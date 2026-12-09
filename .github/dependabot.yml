@@ -6,6 +6,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    allow:
+      - dependency-type: "all"
     rebase-strategy: "disabled"
     groups:
       golang-dependencies:
@@ -58,6 +60,8 @@ updates:
     directory: "/actions/retest"
     schedule:
       interval: "weekly"
+    allow:
+      - dependency-type: "all"
     rebase-strategy: "disabled"
     labels:
       - rebase
@@ -69,6 +73,8 @@ updates:
     directory: "/api"
     schedule:
       interval: "weekly"
+    allow:
+      - dependency-type: "all"
     rebase-strategy: "disabled"
     groups:
       golang-dependencies:
@@ -93,6 +99,8 @@ updates:
     directory: "/e2e"
     schedule:
       interval: "weekly"
+    allow:
+      - dependency-type: "all"
     rebase-strategy: "disabled"
     groups:
       golang-dependencies:
