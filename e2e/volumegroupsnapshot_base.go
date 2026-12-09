@@ -310,6 +310,73 @@ func (v *volumeGroupSnapshotterBase) CreateVolumeGroupSnapshotClass(
 		})
 }
 
+// CreateVolumeGroupSnapshotContent creates a pre-provisioned
+// VolumeGroupSnapshotContent. The CSI snapshotter fetches the state of the
+// group snapshot through GetVolumeGroupSnapshot() once a VolumeGroupSnapshot
+// is bound to the content.
+func (v *volumeGroupSnapshotterBase) CreateVolumeGroupSnapshotContent(
+	groupSnapshotContent *groupsnapapi.VolumeGroupSnapshotContent,
+) error {
+	return wait.PollUntilContextTimeout(
+		context.TODO(),
+		poll,
+		time.Duration(v.timeout)*time.Minute,
+		true,
+		func(ctx context.Context) (bool, error) {
+			_, err := v.groupclient.VolumeGroupSnapshotContents().Create(
+				ctx, groupSnapshotContent, metav1.CreateOptions{})
+			if err != nil {
+				framework.Logf("error creating VolumeGroupSnapshotContent %q: %v", groupSnapshotContent.Name, err)
+				if isRetryableAPIError(err) {
+					return false, nil
+				}
+
+				return false, fmt.Errorf("failed to create VolumeGroupSnapshotContent %q: %w",
+					groupSnapshotContent.Name, err)
+			}
+
+			return true, nil
+		})
+}
+
+// waitForVolumeGroupSnapshotContentDeleted waits until the
+// VolumeGroupSnapshotContent with the given name is removed from the API server.
+func (v *volumeGroupSnapshotterBase) waitForVolumeGroupSnapshotContentDeleted(name string) error {
+	ctx := context.TODO()
+	timeout := time.Duration(v.timeout) * time.Minute
+
+	return wait.PollUntilContextTimeout(
+		ctx,
+		poll,
+		timeout,
+		true,
+		func(ctx context.Context) (bool, error) {
+			_, err := v.groupclient.VolumeGroupSnapshotContents().Get(ctx, name, metav1.GetOptions{})
+			if err != nil {
+				if isRetryableAPIError(err) {
+					return false, nil
+				}
+				if apierrs.IsNotFound(err) {
+					return true, nil
+				}
+
+				return false, fmt.Errorf("failed to get VolumeGroupSnapshotContent %q: %w", name, err)
+			}
+
+			return false, nil
+		})
+}
+
+func (v *volumeGroupSnapshotterBase) DeleteVolumeGroupSnapshotContent(name string) error {
+	err := v.groupclient.VolumeGroupSnapshotContents().Delete(
+		context.TODO(), name, metav1.DeleteOptions{})
+	if err != nil && !apierrs.IsNotFound(err) {
+		return fmt.Errorf("failed to delete VolumeGroupSnapshotContent %q: %w", name, err)
+	}
+
+	return v.waitForVolumeGroupSnapshotContentDeleted(name)
+}
+
 func (v *volumeGroupSnapshotterBase) CreateVolumeGroupSnapshot(name,
 	volumeGroupSnapshotClassName string, labels map[string]string,
 ) (*groupsnapapi.VolumeGroupSnapshot, error) {
@@ -336,9 +403,24 @@ func (v *volumeGroupSnapshotterBase) CreateVolumeGroupSnapshot(name,
 
 	framework.Logf("VolumeGroupSnapshot with name %v created in %v namespace", name, namespace)
 
+	return v.waitForVolumeGroupSnapshotReady(name)
+}
+
+// waitForVolumeGroupSnapshotReady waits until the VolumeGroupSnapshot with the
+// given name reports ReadyToUse. This is also used for VolumeGroupSnapshots
+// that are bound to a pre-provisioned VolumeGroupSnapshotContent, where the
+// CSI snapshotter fetches the group snapshot through GetVolumeGroupSnapshot().
+func (v *volumeGroupSnapshotterBase) waitForVolumeGroupSnapshotReady(name string) (*groupsnapapi.VolumeGroupSnapshot, error) {
+	namespace := v.namespace
+	ctx := context.TODO()
+
+	var (
+		err           error
+		groupSnapshot *groupsnapapi.VolumeGroupSnapshot
+	)
 	timeout := time.Duration(v.timeout) * time.Minute
 	start := time.Now()
-	framework.Logf("waiting for %+v to be in ready state", groupSnapshot)
+	framework.Logf("waiting for VolumeGroupSnapshot %q to be in ready state", name)
 
 	err = wait.PollUntilContextTimeout(ctx, poll, timeout, true, func(ctx context.Context) (bool, error) {
 		framework.Logf("waiting for VolumeGroupSnapshot %s (%d seconds elapsed)", name, int(time.Since(start).Seconds()))
@@ -378,6 +460,47 @@ func (v *volumeGroupSnapshotterBase) CreateVolumeGroupSnapshot(name,
 	}
 
 	return groupSnapshot, nil
+}
+
+// groupSnapshotHandles contains the CSI handles of a group snapshot and its
+// member snapshots.
+type groupSnapshotHandles struct {
+	groupSnapshotHandle string
+	volumeHandles       []string
+	snapshotHandles     []string
+}
+
+// getGroupSnapshotHandles returns the CSI handles of the group snapshot and its
+// member snapshots, as stored in the status of the bound
+// VolumeGroupSnapshotContent.
+func (v *volumeGroupSnapshotterBase) getGroupSnapshotHandles(
+	vgs *groupsnapapi.VolumeGroupSnapshot,
+) (*groupSnapshotHandles, error) {
+	if vgs.Status == nil || vgs.Status.BoundVolumeGroupSnapshotContentName == nil {
+		return nil, fmt.Errorf("VolumeGroupSnapshot %q is not bound to a content", vgs.Name)
+	}
+
+	contentName := *vgs.Status.BoundVolumeGroupSnapshotContentName
+	content, err := v.groupclient.VolumeGroupSnapshotContents().Get(
+		context.TODO(), contentName, metav1.GetOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get VolumeGroupSnapshotContent %q: %w", contentName, err)
+	}
+	if content.Status == nil || content.Status.VolumeGroupSnapshotHandle == nil {
+		return nil, fmt.Errorf("VolumeGroupSnapshotContent %q has no group snapshot handle", contentName)
+	}
+
+	handles := &groupSnapshotHandles{
+		groupSnapshotHandle: *content.Status.VolumeGroupSnapshotHandle,
+		volumeHandles:       make([]string, len(content.Status.VolumeSnapshotInfoList)),
+		snapshotHandles:     make([]string, len(content.Status.VolumeSnapshotInfoList)),
+	}
+	for i, info := range content.Status.VolumeSnapshotInfoList {
+		handles.volumeHandles[i] = info.VolumeHandle
+		handles.snapshotHandles[i] = info.SnapshotHandle
+	}
+
+	return handles, nil
 }
 
 func (v *volumeGroupSnapshotterBase) DeleteVolumeGroupSnapshot(volumeGroupSnapshotName string) error {

@@ -7740,6 +7740,50 @@ var _ = Describe("RBD", func() {
 			}
 		})
 
+		It("test pre-provisioned volumeGroupSnapshot", func() {
+			supported, err := librbdSupportsVolumeGroupSnapshot(f)
+			if err != nil {
+				logAndFail("failed to check for VolumeGroupSnapshot support: %v", err)
+			}
+			if !supported {
+				framework.Logf("SKIPPING: librbd does not support required VolumeGroupSnapshot function(s)")
+				return
+			}
+
+			scName := "csi-rbd-sc"
+			snapshotter, err := newRBDVolumeGroupSnapshot(f, f.UniqueName, scName, false, deployTimeout, 3, 0)
+			if err != nil {
+				logAndFail("failed to create RBDVolumeGroupSnapshot: %v", err)
+			}
+
+			err = snapshotter.TestPreProvisionedVolumeGroupSnapshot()
+			if err != nil {
+				logAndFail("failed to test pre-provisioned volumeGroupSnapshot: %v", err)
+			}
+		})
+
+		It("test volumeGroupSnapshot with legacy journal entries", func() {
+			supported, err := librbdSupportsVolumeGroupSnapshot(f)
+			if err != nil {
+				logAndFail("failed to check for VolumeGroupSnapshot support: %v", err)
+			}
+			if !supported {
+				framework.Logf("SKIPPING: librbd does not support required VolumeGroupSnapshot function(s)")
+				return
+			}
+
+			scName := "csi-rbd-sc"
+			snapshotter, err := newRBDVolumeGroupSnapshot(f, f.UniqueName, scName, false, deployTimeout, 3, 0)
+			if err != nil {
+				logAndFail("failed to create RBDVolumeGroupSnapshot: %v", err)
+			}
+
+			err = snapshotter.TestLegacyJournalVolumeGroupSnapshot()
+			if err != nil {
+				logAndFail("failed to test volumeGroupSnapshot with legacy journal entries: %v", err)
+			}
+		})
+
 		It("delete ceph users", func() {
 			// delete RBD provisioner secret
 			err := deleteCephUser(f, keyringRBDProvisionerUsername)
