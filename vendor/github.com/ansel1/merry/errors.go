@@ -85,21 +85,25 @@ func New(msg string, wrappers ...v2.Wrapper) Error {
 // Errorf creates a new error with a formatted message and a stack.  The equivalent of golang's fmt.Errorf().
 // args can be format args, or v2 wrappers which will be applied to the error.
 func Errorf(format string, args ...interface{}) Error {
+	var fmtArgs []interface{}
 	var wrappers []v2.Wrapper
 
-	// pull out the args which are wrappers
-	n := 0
-	for _, arg := range args {
+	for i, arg := range args {
 		if w, ok := arg.(v2.Wrapper); ok {
+			if wrappers == nil {
+				fmtArgs = make([]interface{}, i, len(args)-1)
+				copy(fmtArgs, args[:i])
+			}
 			wrappers = append(wrappers, w)
-		} else {
-			args[n] = arg
-			n++
+		} else if wrappers != nil {
+			fmtArgs = append(fmtArgs, arg)
 		}
 	}
-	args = args[:n]
+	if wrappers == nil {
+		fmtArgs = args
+	}
 
-	return WrapSkipping(fmt.Errorf(format, args...), 1, wrappers...)
+	return WrapSkipping(fmt.Errorf(format, fmtArgs...), 1, wrappers...)
 }
 
 // UserError creates a new error with a message intended for display to an
@@ -111,7 +115,7 @@ func UserError(msg string) Error {
 // UserErrorf is like UserError, but uses fmt.Sprintf()
 func UserErrorf(format string, args ...interface{}) Error {
 	msg := fmt.Sprintf(format, args...)
-	return WrapSkipping(errors.New(msg), 1, v2.WithUserMessagef(msg))
+	return WrapSkipping(errors.New(msg), 1, v2.WithUserMessage(msg))
 }
 
 // Wrap turns the argument into a merry.Error.  If the argument already is a
