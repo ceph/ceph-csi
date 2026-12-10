@@ -447,13 +447,17 @@ func (gw *GatewayRpcClient) GetUUIDBySubsystemAndNameSpaceID(
 		return "", fmt.Errorf("received nil response from subsystem %s nsid %d", subsystemNQN, namespaceID)
 	}
 
-	switch resp.GetStatus() {
-	case 0:
-	case int32(syscall.ENOENT), int32(syscall.ENODEV):
-		// The subsystem is gone, so the namespace is gone too.
-		return "", fmt.Errorf("%w: subsystem %s not found: %s",
-			nvmeoferrors.ErrNamespaceNotFound, subsystemNQN, resp.GetErrorMessage())
-	default:
+	// The gateway reports a missing subsystem as a generic SPDK error and passes
+	// the SPDK JSON-RPC code through, not an errno, so a non-zero status is not
+	// enough to tell "subsystem is gone" from a real gateway failure. Confirm
+	// with the subsystem list instead of matching the code.
+	if resp.GetStatus() != 0 {
+		exists, existsErr := gw.SubsystemExists(ctx, subsystemNQN)
+		if existsErr == nil && !exists {
+			return "", fmt.Errorf("%w: subsystem %s not found: %s",
+				nvmeoferrors.ErrNamespaceNotFound, subsystemNQN, resp.GetErrorMessage())
+		}
+
 		return "", fmt.Errorf("failed to list namespace %d in subsystem %s (status=%d): %s",
 			namespaceID, subsystemNQN, resp.GetStatus(), resp.GetErrorMessage())
 	}

@@ -1,5 +1,5 @@
 /*
-Copyright 2025 The Ceph-CSI Authors.
+Copyright 2026 The Ceph-CSI Authors.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -31,14 +31,22 @@ import (
 
 type namespaceListClient struct {
 	pb.GatewayClient
-	resp *pb.NamespacesInfo
-	err  error
+	resp          *pb.NamespacesInfo
+	err           error
+	subsystems    []*pb.SubsystemCli
+	subsystemsErr error
 }
 
 func (c *namespaceListClient) ListNamespaces(
 	_ context.Context, _ *pb.ListNamespacesReq, _ ...grpc.CallOption,
 ) (*pb.NamespacesInfo, error) {
 	return c.resp, c.err
+}
+
+func (c *namespaceListClient) ListSubsystems(
+	_ context.Context, _ *pb.ListSubsystemsReq, _ ...grpc.CallOption,
+) (*pb.SubsystemsInfoCli, error) {
+	return &pb.SubsystemsInfoCli{Subsystems: c.subsystems}, c.subsystemsErr
 }
 
 func TestGetUUIDBySubsystemAndNameSpaceID(t *testing.T) {
@@ -48,15 +56,20 @@ func TestGetUUIDBySubsystemAndNameSpaceID(t *testing.T) {
 		subsystemNQN = "nqn.2016-06.io.spdk:cnode1"
 		namespaceID  = uint32(1)
 		uuid         = "7f0d5f9e-4b0e-4c8e-9f7e-2a1c3d4e5f60"
+		// spdkInvalidParam is the SPDK JSON-RPC code the gateway passes through
+		// when the subsystem does not exist; it is not an errno.
+		spdkInvalidParam = int32(32602)
 	)
 
 	tests := []struct {
-		name         string
-		resp         *pb.NamespacesInfo
-		err          error
-		wantUUID     string
-		wantErr      bool
-		wantNotFound bool
+		name          string
+		resp          *pb.NamespacesInfo
+		err           error
+		subsystems    []*pb.SubsystemCli
+		subsystemsErr error
+		wantUUID      string
+		wantErr       bool
+		wantNotFound  bool
 	}{
 		{
 			name:     "namespace matches the requested ID",
@@ -76,21 +89,31 @@ func TestGetUUIDBySubsystemAndNameSpaceID(t *testing.T) {
 			wantNotFound: true,
 		},
 		{
-			name:         "subsystem is missing (ENOENT)",
-			resp:         &pb.NamespacesInfo{Status: int32(syscall.ENOENT), ErrorMessage: "no subsystem"},
+			name: "subsystem is missing",
+			resp: &pb.NamespacesInfo{
+				Status:       spdkInvalidParam,
+				ErrorMessage: "Failure listing namespaces: Subsystem with NQN '" + subsystemNQN + "' not found",
+			},
 			wantErr:      true,
 			wantNotFound: true,
 		},
 		{
-			name:         "subsystem has no device (ENODEV)",
-			resp:         &pb.NamespacesInfo{Status: int32(syscall.ENODEV)},
-			wantErr:      true,
-			wantNotFound: true,
+			name:       "gateway error while the subsystem still exists",
+			resp:       &pb.NamespacesInfo{Status: spdkInvalidParam, ErrorMessage: "invalid request"},
+			subsystems: []*pb.SubsystemCli{{Nqn: subsystemNQN}},
+			wantErr:    true,
 		},
 		{
-			name:    "unrelated gateway error",
-			resp:    &pb.NamespacesInfo{Status: int32(syscall.EINVAL), ErrorMessage: "invalid request"},
-			wantErr: true,
+			name:          "subsystem lookup fails",
+			resp:          &pb.NamespacesInfo{Status: spdkInvalidParam},
+			subsystemsErr: errors.New("connection refused"),
+			wantErr:       true,
+		},
+		{
+			name:       "unrelated gateway error",
+			resp:       &pb.NamespacesInfo{Status: int32(syscall.EINVAL), ErrorMessage: "invalid request"},
+			subsystems: []*pb.SubsystemCli{{Nqn: subsystemNQN}},
+			wantErr:    true,
 		},
 		{
 			name:    "RPC fails",
@@ -108,7 +131,12 @@ func TestGetUUIDBySubsystemAndNameSpaceID(t *testing.T) {
 			t.Parallel()
 
 			gateway := &GatewayRpcClient{
-				client: &namespaceListClient{resp: test.resp, err: test.err},
+				client: &namespaceListClient{
+					resp:          test.resp,
+					err:           test.err,
+					subsystems:    test.subsystems,
+					subsystemsErr: test.subsystemsErr,
+				},
 			}
 
 			got, err := gateway.GetUUIDBySubsystemAndNameSpaceID(context.Background(), subsystemNQN, namespaceID)
