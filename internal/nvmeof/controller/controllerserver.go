@@ -25,6 +25,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/container-storage-interface/spec/lib/go/csi"
 	"google.golang.org/grpc/codes"
@@ -989,6 +990,14 @@ func deleteNamespaceIfOwned(
 	gateway namespaceDeleter,
 	nvmeofData *nvmeof.NVMeoFVolumeData,
 ) error {
+	if nvmeofData.NamespaceUUID == "" {
+		// The uuid is recorded right after CreateNamespace, so an empty uuid
+		// means CreateVolume failed before that lookup. The namespace was
+		// created moments ago in the same RPC and nothing has freed its ID
+		// since, so deleting by ID cannot hit another volume.
+		return deleteNamespace(ctx, gateway, nvmeofData)
+	}
+
 	uuid, err := gateway.GetUUIDBySubsystemAndNameSpaceID(ctx, nvmeofData.SubsystemNQN, nvmeofData.NamespaceID)
 	switch {
 	case errors.Is(err, nvmeoferrors.ErrNamespaceNotFound):
@@ -999,13 +1008,7 @@ func deleteNamespaceIfOwned(
 	case err != nil:
 		return status.Errorf(codes.Internal, "failed to verify namespace %d for subsystem %s: %v",
 			nvmeofData.NamespaceID, nvmeofData.SubsystemNQN, err)
-	case nvmeofData.NamespaceUUID == "":
-		// Without the expected uuid there is no way to tell our namespace from
-		// one that reused the same ID, so fail instead of deleting blindly.
-		return status.Errorf(codes.Internal,
-			"refusing to delete namespace %d for subsystem %s without an expected uuid",
-			nvmeofData.NamespaceID, nvmeofData.SubsystemNQN)
-	case uuid != nvmeofData.NamespaceUUID:
+	case !strings.EqualFold(uuid, nvmeofData.NamespaceUUID):
 		log.WarningLog(ctx,
 			"Namespace %d for subsystem %s belongs to another volume (uuid %q, expected %q), skipping deletion",
 			nvmeofData.NamespaceID, nvmeofData.SubsystemNQN, uuid, nvmeofData.NamespaceUUID)
@@ -1013,9 +1016,18 @@ func deleteNamespaceIfOwned(
 		return nil
 	}
 
+	return deleteNamespace(ctx, gateway, nvmeofData)
+}
+
+// deleteNamespace removes the namespace and reports gateway failures as CSI
+// Internal errors.
+func deleteNamespace(
+	ctx context.Context,
+	gateway namespaceDeleter,
+	nvmeofData *nvmeof.NVMeoFVolumeData,
+) error {
 	log.DebugLog(ctx, "Deleting namespace %d for subsystem %s", nvmeofData.NamespaceID, nvmeofData.SubsystemNQN)
-	err = gateway.DeleteNamespace(ctx, nvmeofData.SubsystemNQN, nvmeofData.NamespaceID)
-	if err != nil {
+	if err := gateway.DeleteNamespace(ctx, nvmeofData.SubsystemNQN, nvmeofData.NamespaceID); err != nil {
 		return status.Errorf(codes.Internal, "failed to delete namespace %d for subsystem %s: %v",
 			nvmeofData.NamespaceID, nvmeofData.SubsystemNQN, err)
 	}

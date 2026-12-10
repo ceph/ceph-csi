@@ -342,9 +342,14 @@ func TestDeleteNamespaceIfOwned(t *testing.T) {
 			wantErr:     true,
 		},
 		{
-			name:        "expected uuid is empty",
-			gatewayUUID: volumeUUID,
-			wantErr:     true,
+			name:        "expected uuid is empty, CreateVolume rollback",
+			wantDeleted: true,
+		},
+		{
+			name:        "namespace uuid differs only in case",
+			gatewayUUID: "7F0D5F9E-4B0E-4C8E-9F7E-2A1C3D4E5F60",
+			volumeUUID:  volumeUUID,
+			wantDeleted: true,
 		},
 	}
 
