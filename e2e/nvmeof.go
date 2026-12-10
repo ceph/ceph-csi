@@ -200,11 +200,14 @@ var _ = ginkgo.Describe("nvmeof", func() {
 			err = deletePod(appA.Name, appA.Namespace, f.ClientSet, deployTimeout)
 			Expect(err).ShouldNot(HaveOccurred())
 
+			// Use the CLI's default management port (5500). The PV's GatewayPort
+			// attribute is not usable here: the driver only fills it when the
+			// StorageClass sets nvmeofGatewayPort, and stores 0 otherwise.
 			gatewayPod, gatewayIP := getNVMeofGateway(f.ClientSet)
 			cmd := fmt.Sprintf(
-				"python3 -m control.cli --server-address %s --server-port %s "+
+				"python3 -m control.cli --server-address %s "+
 					"namespace del --subsystem %s --nsid %s",
-				gatewayIP, pvA.Spec.CSI.VolumeAttributes["GatewayPort"], subsystemNQN, namespaceIDA)
+				gatewayIP, subsystemNQN, namespaceIDA)
 			_, stdErr, err := execCommandInPodWithName(f, cmd, gatewayPod, "nvmeof-gateway", rookNamespace)
 			Expect(err).ShouldNot(HaveOccurred(), "failed to delete namespace %s: %s", namespaceIDA, stdErr)
 
