@@ -64,7 +64,7 @@ type Server struct {
 
 	// subsystemLocks prevents concurrent calls from deleting an "empty but not empty
 	// anymore" subsystem (and listeners).
-	subsystemLocks *util.IDLocker
+	subsystemLocks *subsystemLocker
 
 	// securityKeys manages DH-CHAP and PSK\TLS keys
 	securityKeys nvmeof.SecurityKeyManager
@@ -85,7 +85,7 @@ func NewControllerServer(d *csicommon.CSIDriver) (*Server, error) {
 	return &Server{
 		volumeLocks:        util.NewIDLocker(),
 		hostLocks:          util.NewIDLocker(),
-		subsystemLocks:     util.NewIDLocker(),
+		subsystemLocks:     newSubsystemLocker(),
 		backendServer:      backendServer,
 		backendGroupServer: csicommon.ToGroupControllerServer(backendServer),
 		securityKeys:       nil, // Initialize lazily when needed
@@ -864,12 +864,13 @@ func (cs *Server) createNVMeoFResources(
 		}
 	}()
 
-	if acquired := cs.subsystemLocks.TryAcquire(nvmeofData.SubsystemNQN); !acquired {
-		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+	release, err := cs.subsystemLocks.acquire(ctx, nvmeofData.SubsystemNQN)
+	if err != nil {
+		log.ErrorLog(ctx, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 
-		return nil, status.Errorf(codes.Aborted, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+		return nil, status.Errorf(codes.Aborted, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 	}
-	defer cs.subsystemLocks.Release(nvmeofData.SubsystemNQN)
+	defer release()
 
 	// Step 3: Ensure subsystem exists (and listener)
 	if err := ensureSubsystem(ctx, gateway, nvmeofData.SubsystemNQN, networkMask, nvmeofData.ListenerInfo); err != nil {
@@ -933,12 +934,13 @@ func (cs *Server) cleanupNVMeoFResources(
 		}
 	}()
 
-	if acquired := cs.subsystemLocks.TryAcquire(nvmeofData.SubsystemNQN); !acquired {
-		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+	release, err := cs.subsystemLocks.acquire(ctx, nvmeofData.SubsystemNQN)
+	if err != nil {
+		log.ErrorLog(ctx, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 
-		return status.Errorf(codes.Aborted, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+		return status.Errorf(codes.Aborted, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 	}
-	defer cs.subsystemLocks.Release(nvmeofData.SubsystemNQN)
+	defer release()
 
 	// Step 2: Delete namespace
 	// just in case namespace was created. NsID=0 means it was never created.
