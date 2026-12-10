@@ -45,7 +45,7 @@ func (s *ReadOpOmapGetValsByKeysStep) free() {
 }
 
 func (s *ReadOpOmapGetValsByKeysStep) update() error {
-	err := getErrorIfNegative(*s.prval)
+	err := getError(*s.prval)
 	s.canIterate = (err == nil)
 
 	return err
