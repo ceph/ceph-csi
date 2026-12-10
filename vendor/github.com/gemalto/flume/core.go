@@ -95,8 +95,8 @@ func (l *Core) log(lvl Level, template string, fmtArgs, context []interface{}) b
 	// Thread the error output through to the CheckedEntry.
 	ce.ErrorOutput = c.errorOutput
 	if c.addCaller {
-		ce.Entry.Caller = zapcore.NewEntryCaller(runtime.Caller(l.callerSkip + callerSkipOffset))
-		if !ce.Entry.Caller.Defined {
+		ce.Caller = zapcore.NewEntryCaller(runtime.Caller(l.callerSkip + callerSkipOffset))
+		if !ce.Caller.Defined {
 			_, _ = fmt.Fprintf(c.errorOutput, "%v Logger.check error: failed to get caller\n", time.Now().UTC())
 			_ = ce.ErrorOutput.Sync()
 		}
@@ -167,7 +167,7 @@ func (l *Core) sweetenFields(args []interface{}) []zap.Field {
 
 		// Consume this value and the next, treating them as a key-value pair. If the
 		// key isn't a string, add this pair to the slice of invalid pairs.
-		key, val := args[i], args[i+1]
+		key, val := args[i], args[i+1] //nolint:gosec // bounds checked above
 		if keyStr, ok := key.(string); !ok {
 			// Subsequent errors are likely, so allocate once up front.
 			if cap(invalid) == 0 {
