@@ -52,6 +52,10 @@
    Other failures of these calls that returned `Unknown` now return `Internal`.
    Alerts that match on the old codes need an update.
 
+1. NVMe-oF: concurrent `CreateVolume` and `DeleteVolume` requests for one
+   subsystem now wait for each other instead of failing with `Aborted`, and a
+   `CreateVolume` that times out removes what it created.
+
 ## NOTE
 
 - The `--setmetadata` flag has been removed. The flag was deprecated in

@@ -305,3 +305,16 @@ func TestSubsystemLockWaiterTimeout(t *testing.T) {
 	release()
 	require.Empty(t, l.locks)
 }
+
+// The rollback of a request that ran out of time must not inherit its expired context.
+func TestCleanupContextSurvivesCancel(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	cleanupCtx, done := cleanupContext(ctx)
+	defer done()
+	require.NoError(t, cleanupCtx.Err())
+	_, ok := cleanupCtx.Deadline()
+	require.True(t, ok, "the rollback needs its own deadline")
+}
