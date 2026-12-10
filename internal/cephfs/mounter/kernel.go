@@ -40,7 +40,7 @@ type KernelMounter interface {
 	Mount(
 		ctx context.Context,
 		mountPoint string,
-		cr *util.Credentials,
+		cr util.Credentials,
 		volOptions *store.VolumeOptions,
 	) error
 
@@ -62,7 +62,7 @@ func NewKernelMounter() KernelMounter {
 func (m *kernelMounter) Mount(
 	ctx context.Context,
 	mountPoint string,
-	cr *util.Credentials,
+	cr util.Credentials,
 	volOptions *store.VolumeOptions,
 ) error {
 	if err := util.CreateMountPoint(mountPoint); err != nil {
@@ -77,7 +77,7 @@ func (m *kernelMounter) Name() string { return "Ceph kernel client" }
 func (m *kernelMounter) mountKernel(
 	ctx context.Context,
 	mountPoint string,
-	cr *util.Credentials,
+	cr util.Credentials,
 	volOptions *store.VolumeOptions,
 ) error {
 	if m.needsModprobe {
@@ -95,11 +95,11 @@ func (m *kernelMounter) mountKernel(
 
 	args := []string{
 		"-t", "ceph",
-		fmt.Sprintf("%s@%s.%s=%s", cr.ID, fsID, volOptions.FsName, volOptions.RootPath),
+		fmt.Sprintf("%s@%s.%s=%s", cr.ID(), fsID, volOptions.FsName, volOptions.RootPath),
 		mountPoint,
 	}
 
-	optionsStr := fmt.Sprintf("mon_addr=%s,secretfile=%s", strings.ReplaceAll(volOptions.Monitors, ",", "/"), cr.KeyFile)
+	optionsStr := fmt.Sprintf("mon_addr=%s,secretfile=%s", strings.ReplaceAll(volOptions.Monitors, ",", "/"), cr.KeyFile())
 
 	optionsStr = util.MountOptionsAdd(optionsStr, volOptions.KernelMountOptions, netDev)
 

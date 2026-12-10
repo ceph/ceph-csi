@@ -46,13 +46,13 @@ const (
 type NetworkFence struct {
 	Cidr     []string
 	Monitors string
-	cr       *util.Credentials
+	cr       util.Credentials
 }
 
 // NewNetworkFence returns a networkFence struct object from the Network fence/unfence request.
 func NewNetworkFence(
 	ctx context.Context,
-	cr *util.Credentials,
+	cr util.Credentials,
 	cidrs []*fence.CIDR,
 	fenceOptions map[string]string,
 ) (*NetworkFence, error) {
@@ -231,7 +231,7 @@ func GetFenceClients(
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	monitors, _ /* clusterID*/, err := util.GetMonsAndClusterID(ctx, clusterID, false)
 	if err != nil {
@@ -239,7 +239,7 @@ func GetFenceClients(
 	}
 
 	// Get the cluster ID of the ceph cluster.
-	conn := &util.ClusterConnection{}
+	conn := util.NewClusterConnection()
 	err = conn.Connect(monitors, cr)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "failed to connect to MONs %q: %s", monitors, err)
@@ -299,7 +299,7 @@ func GetFenceClients(
 // AutoBlocklistTime duration.
 func autoUnfenceClientOnMatch(
 	ctx context.Context,
-	conn *util.ClusterConnection,
+	conn util.ClusterConnection,
 	addr string,
 ) error {
 	blocklistAdmin, err := conn.GetOSDAdmin()

@@ -37,19 +37,39 @@ const (
 	migUserKey           = "key"
 )
 
-// Credentials struct represents credentials to access the ceph cluster.
-type Credentials struct {
-	ID      string
-	KeyFile string
+// Credentials represents credentials to access the ceph cluster.
+type Credentials interface {
+	// ID returns the ID (user name) of the credentials.
+	ID() string
+	// KeyFile returns the path to the file that contains the key.
+	KeyFile() string
+	// Destroy removes the KeyFile.
+	Destroy()
+}
+
+// credentials is the Credentials implementation backed by a temporary key file.
+type credentials struct {
+	id      string
+	keyFile string
+}
+
+// ID returns the ID (user name) of the credentials.
+func (cr *credentials) ID() string {
+	return cr.id
+}
+
+// KeyFile returns the path to the file that contains the key.
+func (cr *credentials) KeyFile() string {
+	return cr.keyFile
 }
 
 // NewUserCredentials creates new user credentials from secret.
-func NewUserCredentials(secrets map[string]string) (*Credentials, error) {
+func NewUserCredentials(secrets map[string]string) (Credentials, error) {
 	return newCredentialsFromSecret(credUserID, credUserKey, secrets)
 }
 
 // NewAdminCredentials creates new admin credentials from secret.
-func NewAdminCredentials(secrets map[string]string) (*Credentials, error) {
+func NewAdminCredentials(secrets map[string]string) (Credentials, error) {
 	// Use userID and userKey if found else fallback to adminID and adminKey
 	if cred, err := newCredentialsFromSecret(credUserID, credUserKey, secrets); err == nil {
 		return cred, nil
@@ -63,7 +83,7 @@ func NewAdminCredentials(secrets map[string]string) (*Credentials, error) {
 // a migration secret, if yes, it continues to create CR from it after parsing the migration
 // secret. If it is not a migration it will continue the attempt to create credentials from it
 // without parsing the secret. This function returns credentials and error.
-func NewUserCredentialsWithMigration(secrets map[string]string) (*Credentials, error) {
+func NewUserCredentialsWithMigration(secrets map[string]string) (Credentials, error) {
 	if isMigrationSecret(secrets) {
 		migSecret, err := ParseAndSetSecretMapFromMigSecret(secrets)
 		if err != nil {
@@ -79,9 +99,9 @@ func NewUserCredentialsWithMigration(secrets map[string]string) (*Credentials, e
 	return cr, nil
 }
 
-// DeleteCredentials removes the KeyFile.
-func (cr *Credentials) DeleteCredentials() {
-	os.Remove(cr.KeyFile) //nolint:errcheck,gosec // no way to return/report the issue here
+// Destroy removes the KeyFile.
+func (cr *credentials) Destroy() {
+	os.Remove(cr.keyFile) //nolint:errcheck,gosec // no way to return/report the issue here
 }
 
 func storeKey(key string) (string, error) {
@@ -113,16 +133,16 @@ func storeKey(key string) (string, error) {
 	return keyFile, nil
 }
 
-func newCredentialsFromSecret(idField, keyField string, secrets map[string]string) (*Credentials, error) {
+func newCredentialsFromSecret(idField, keyField string, secrets map[string]string) (Credentials, error) {
 	var (
-		c  = &Credentials{}
+		c  = &credentials{}
 		ok bool
 	)
 
 	if len(secrets) == 0 {
 		return nil, errors.New("provided secret is empty")
 	}
-	if c.ID, ok = secrets[idField]; !ok {
+	if c.id, ok = secrets[idField]; !ok {
 		return nil, fmt.Errorf("missing ID field '%s' in secrets", idField)
 	}
 
@@ -133,7 +153,7 @@ func newCredentialsFromSecret(idField, keyField string, secrets map[string]strin
 
 	keyFile, err := storeKey(key)
 	if err == nil {
-		c.KeyFile = keyFile
+		c.keyFile = keyFile
 	}
 
 	return c, err

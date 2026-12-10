@@ -97,7 +97,7 @@ func (cs *cephfsControllerServer) CreateVolumeGroupSnapshot(
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	vg, err := store.NewVolumeGroupOptions(ctx, req, cr)
 	if err != nil {
@@ -225,7 +225,7 @@ func (cs *cephfsControllerServer) releaseQuiesceAndGetVolumeGroupSnapshotRespons
 	vgs *store.VolumeGroupSnapshotIdentifier,
 	fsMap core.FSQuiesceClientMap,
 	vg *store.VolumeGroupOptions,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*csi.CreateVolumeGroupSnapshotResponse, error) {
 	matchesSourceVolumeIDs := matchesSourceVolumeIDs(vgs.GetVolumeIDs(), req.GetSourceVolumeIds())
 	if !matchesSourceVolumeIDs {
@@ -315,7 +315,7 @@ func (cs *cephfsControllerServer) createSnapshotAddToVolumeGroupJournal(
 	req *csi.CreateVolumeGroupSnapshotRequest,
 	vgo *store.VolumeGroupOptions,
 	vgs *store.VolumeGroupSnapshotIdentifier,
-	cr *util.Credentials,
+	cr util.Credentials,
 	fsMap core.FSQuiesceClientMap) (
 	[]*csi.CreateSnapshotResponse,
 	error,
@@ -448,7 +448,7 @@ func (cs *cephfsControllerServer) createSnapshotAndAddMapping(
 	req *csi.CreateSnapshotRequest,
 	vgo *store.VolumeGroupOptions,
 	vgs *store.VolumeGroupSnapshotIdentifier,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*csi.CreateSnapshotResponse, error) {
 	// Create the snapshot
 	resp, err := cs.CreateSnapshot(ctx, req)
@@ -521,7 +521,7 @@ func getClusterIDForVolumeID(fms core.FSQuiesceClientMap, volumeID string) strin
 func getFsNamesAndSubVolumeFromVolumeIDs(ctx context.Context,
 	secret map[string]string,
 	volIDs []string,
-	cr *util.Credentials) (
+	cr util.Credentials) (
 	core.FSQuiesceClientMap,
 	error,
 ) {
@@ -573,7 +573,7 @@ func getFsNamesAndSubVolumeFromVolumeIDs(ctx context.Context,
 		}
 	}()
 	for k, v := range fm {
-		conn := &util.ClusterConnection{}
+		conn := util.NewClusterConnection()
 		if err = conn.Connect(v.monitors, cr); err != nil {
 			return nil, err
 		}
@@ -618,7 +618,7 @@ func matchesSourceVolumeIDs(sourceVolumeIDs, volumeIDsInOMap []string) bool {
 // behavior for DeleteVolumeGroupSnapshot operation where filesystem quiesce is not required.
 func (cs *cephfsControllerServer) deleteSnapshotsAndUndoReservation(ctx context.Context,
 	vgs *store.VolumeGroupSnapshotIdentifier,
-	cr *util.Credentials,
+	cr util.Credentials,
 	fsMap core.FSQuiesceClientMap,
 	secrets map[string]string,
 ) error {
@@ -725,7 +725,7 @@ func (cs *cephfsControllerServer) DeleteVolumeGroupSnapshot(ctx context.Context,
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	vgo, vgsi, err := store.NewVolumeGroupOptionsFromID(ctx, req.GetGroupSnapshotId(), cr)
 	if err != nil {

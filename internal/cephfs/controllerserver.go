@@ -192,7 +192,7 @@ func (cs *cephfsControllerServer) createBackingVolumeFromVolumeSource(
 func (cs *cephfsControllerServer) checkContentSource(
 	ctx context.Context,
 	req *csi.CreateVolumeRequest,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*store.VolumeOptions, *store.VolumeIdentifier, *store.SnapshotIdentifier, error) {
 	if req.GetVolumeContentSource() == nil {
 		return nil, nil, nil, nil
@@ -318,7 +318,7 @@ func (cs *cephfsControllerServer) CreateVolume(
 
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	// Existence and conflict checks
 	if acquired := cs.VolumeLocks.TryAcquire(requestName); !acquired {
@@ -610,7 +610,7 @@ func (cs *cephfsControllerServer) DeleteVolume(
 
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	if err := cs.cleanUpBackingVolume(ctx, volOptions, vID, cr, secrets); err != nil {
 		return nil, err
@@ -629,7 +629,7 @@ func (cs *cephfsControllerServer) cleanUpBackingVolume(
 	ctx context.Context,
 	volOptions *store.VolumeOptions,
 	volID *store.VolumeIdentifier,
-	cr *util.Credentials,
+	cr util.Credentials,
 	secrets map[string]string,
 ) error {
 	if volOptions.IsEncrypted() && volOptions.Encryption.KMS.RequiresDEKStore() == kms.DEKStoreIntegrated {
@@ -808,7 +808,7 @@ func (cs *cephfsControllerServer) CreateSnapshot(
 	if err != nil {
 		return nil, err
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	clusterData, err := store.GetClusterInformation(req.GetParameters())
 	if err != nil {
@@ -1038,7 +1038,7 @@ func (cs *cephfsControllerServer) DeleteSnapshot(
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 	snapshotID := req.GetSnapshotId()
 	if snapshotID == "" {
 		return nil, status.Error(codes.InvalidArgument, "snapshot ID cannot be empty")
@@ -1116,7 +1116,7 @@ func handleSnapshotOptionsError(
 	snapshotID string,
 	volOpt *store.VolumeOptions,
 	sid *store.SnapshotIdentifier,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*csi.DeleteSnapshotResponse, error) {
 	switch {
 	case errors.Is(err, util.ErrPoolNotFound):
@@ -1168,7 +1168,7 @@ func deleteSnapshotAndUndoReservation(
 	snapClient core.SnapshotClient,
 	parentVolOptions *store.VolumeOptions,
 	snapID *store.SnapshotIdentifier,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) error {
 	err := snapClient.DeleteSnapshot(ctx)
 	if err != nil {
@@ -1328,7 +1328,7 @@ func (cs *cephfsControllerServer) getSubvolumeMetadataHandler(
 	if err != nil {
 		return nil, fmt.Errorf("failed to create credentials from secrets: %w", err)
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	if volOptions.BackingSnapshot {
 		sVolOpts, _, sid, err := store.NewSnapshotOptionsFromID(
@@ -1383,7 +1383,7 @@ func (cs *cephfsControllerServer) removeUserIdMapping(
 	if err != nil {
 		return fmt.Errorf("failed to create credentials from secrets: %w", err)
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	metadataKey := core.GetUserIDMappingKey(volumeId, nodeId)
 	handler, err := cs.getSubvolumeMetadataHandler(ctx, volOptions, secrets)
@@ -1436,7 +1436,7 @@ func (cs *cephfsControllerServer) fenceNode(
 	if err != nil {
 		return fmt.Errorf("failed to create credentials from secrets: %w", err)
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	isOutOfService, err := k8s.IsNodeOutOfService(nodeId)
 	if err != nil {

@@ -83,7 +83,7 @@ func CheckVolExists(ctx context.Context,
 
 	pvID *VolumeIdentifier,
 	sID *SnapshotIdentifier,
-	cr *util.Credentials,
+	cr util.Credentials,
 	clusterName string,
 ) (*VolumeIdentifier, error) {
 	var vid VolumeIdentifier
@@ -236,7 +236,7 @@ func UndoVolReservation(
 	if err != nil {
 		return err
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	j, err := VolJournal.Connect(volOptions.Monitors, volOptions.RadosNamespace, cr)
 	if err != nil {
@@ -285,7 +285,7 @@ func ReserveVol(ctx context.Context, volOptions *VolumeOptions, secret map[strin
 	if err != nil {
 		return nil, err
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	err = updateTopologyConstraints(volOptions)
 	if err != nil {
@@ -329,7 +329,7 @@ func ReserveSnap(
 	volOptions *VolumeOptions,
 	parentSubVolName string,
 	snap *SnapshotOption,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*SnapshotIdentifier, error) {
 	var (
 		vid       SnapshotIdentifier
@@ -373,7 +373,7 @@ func UndoSnapReservation(
 	volOptions *VolumeOptions,
 	vid SnapshotIdentifier,
 	snapName string,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) error {
 	j, err := SnapJournal.Connect(volOptions.Monitors, volOptions.RadosNamespace, cr)
 	if err != nil {
@@ -406,7 +406,7 @@ func CheckSnapExists(
 	volOptions *VolumeOptions,
 	snap *SnapshotOption,
 	clusterName string,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (*SnapshotIdentifier, error) {
 	j, err := SnapJournal.Connect(volOptions.Monitors, volOptions.RadosNamespace, cr)
 	if err != nil {
@@ -480,7 +480,7 @@ func getSubvolumeNameFromID(
 	monitors string,
 	radosNamespace string,
 	instanceID string,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (string, error) {
 	volOptions := &VolumeOptions{
 		ClusterID: vi.ClusterID,
@@ -537,7 +537,7 @@ func SetSubVolCSIMetadata(
 	pvcNamespace,
 	clusterName,
 	instanceID string,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) error {
 	var vi util.CSIIdentifier
 	if err := vi.DecomposeCSIID(volumeID); err != nil {
@@ -555,7 +555,7 @@ func SetSubVolCSIMetadata(
 		return fmt.Errorf("failed to fetch subvolumegroup using clusterID (%s): %w", vi.ClusterID, err)
 	}
 
-	conn := &util.ClusterConnection{}
+	conn := util.NewClusterConnection()
 	if err = conn.Connect(monitors, cr); err != nil {
 		return fmt.Errorf("failed to connect to cluster: %w", err)
 	}

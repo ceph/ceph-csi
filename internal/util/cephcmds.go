@@ -171,8 +171,8 @@ func ExecCommandWithTimeout(
 
 // GetPoolID fetches the ID of the pool that matches the passed in poolName
 // parameter.
-func GetPoolID(monitors string, cr *Credentials, poolName string) (int64, error) {
-	conn, err := connPool.Get(monitors, cr.ID, cr.KeyFile)
+func GetPoolID(monitors string, cr Credentials, poolName string) (int64, error) {
+	conn, err := connPool.Get(monitors, cr.ID(), cr.KeyFile())
 	if err != nil {
 		return InvalidPoolID, err
 	}
@@ -191,8 +191,8 @@ func GetPoolID(monitors string, cr *Credentials, poolName string) (int64, error)
 
 // GetPoolName fetches the pool whose pool ID is equal to the requested poolID
 // parameter.
-func GetPoolName(monitors string, cr *Credentials, poolID int64) (string, error) {
-	conn, err := connPool.Get(monitors, cr.ID, cr.KeyFile)
+func GetPoolName(monitors string, cr Credentials, poolID int64) (string, error) {
+	conn, err := connPool.Get(monitors, cr.ID(), cr.KeyFile())
 	if err != nil {
 		return "", err
 	}
@@ -212,7 +212,7 @@ func GetPoolName(monitors string, cr *Credentials, poolID int64) (string, error)
 // GetPoolIDs searches a list of pools in a cluster and returns the IDs of the pools that matches
 // the passed in pools
 // TODO this should take in a list and return a map[string(poolname)]int64(poolID).
-func GetPoolIDs(ctx context.Context, monitors, journalPool, imagePool string, cr *Credentials) (int64, int64, error) {
+func GetPoolIDs(ctx context.Context, monitors, journalPool, imagePool string, cr Credentials) (int64, int64, error) {
 	journalPoolID, err := GetPoolID(monitors, cr, journalPool)
 	if err != nil {
 		return InvalidPoolID, InvalidPoolID, err
@@ -231,8 +231,8 @@ func GetPoolIDs(ctx context.Context, monitors, journalPool, imagePool string, cr
 
 // CreateObject creates the object name passed in and returns ErrObjectExists if the provided object
 // is already present in rados.
-func CreateObject(ctx context.Context, monitors string, cr *Credentials, poolName, namespace, objectName string) error {
-	conn := ClusterConnection{}
+func CreateObject(ctx context.Context, monitors string, cr Credentials, poolName, namespace, objectName string) error {
+	conn := &clusterConnection{}
 	err := conn.Connect(monitors, cr)
 	if err != nil {
 		return err
@@ -267,8 +267,8 @@ func CreateObject(ctx context.Context, monitors string, cr *Credentials, poolNam
 
 // RemoveObject removes the entire omap name passed in and returns ErrObjectNotFound is provided omap
 // is not found in rados.
-func RemoveObject(ctx context.Context, monitors string, cr *Credentials, poolName, namespace, oMapName string) error {
-	conn := ClusterConnection{}
+func RemoveObject(ctx context.Context, monitors string, cr Credentials, poolName, namespace, oMapName string) error {
+	conn := &clusterConnection{}
 	err := conn.Connect(monitors, cr)
 	if err != nil {
 		return err
@@ -302,8 +302,8 @@ func RemoveObject(ctx context.Context, monitors string, cr *Credentials, poolNam
 }
 
 // AddCephBlocklist adds the IP to the Ceph blocklist.
-func AddCephBlocklist(ctx context.Context, monitors string, cr *Credentials, ip string, useRange bool) error {
-	conn := ClusterConnection{}
+func AddCephBlocklist(ctx context.Context, monitors string, cr Credentials, ip string, useRange bool) error {
+	conn := &clusterConnection{}
 	err := conn.Connect(monitors, cr)
 	if err != nil {
 		return fmt.Errorf("failed to connect to cluster: %w", err)
@@ -342,8 +342,8 @@ func AddCephBlocklist(ctx context.Context, monitors string, cr *Credentials, ip 
 
 // RemoveCephBlocklist removes the IP from the Ceph blocklist.
 // The value of nonce is ignored if useRange is true.
-func RemoveCephBlocklist(ctx context.Context, monitors string, cr *Credentials, ip, nonce string, useRange bool) error {
-	conn := ClusterConnection{}
+func RemoveCephBlocklist(ctx context.Context, monitors string, cr Credentials, ip, nonce string, useRange bool) error {
+	conn := &clusterConnection{}
 	err := conn.Connect(monitors, cr)
 	if err != nil {
 		return fmt.Errorf("failed to connect to cluster: %w", err)
