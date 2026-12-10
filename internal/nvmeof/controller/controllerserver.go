@@ -64,7 +64,7 @@ type Server struct {
 
 	// subsystemLocks prevents concurrent calls from deleting an "empty but not empty
 	// anymore" subsystem (and listeners).
-	subsystemLocks *util.IDLocker
+	subsystemLocks *subsystemLocker
 
 	// securityKeys manages DH-CHAP and PSK\TLS keys
 	securityKeys nvmeof.SecurityKeyManager
@@ -85,7 +85,7 @@ func NewControllerServer(d *csicommon.CSIDriver) (*Server, error) {
 	return &Server{
 		volumeLocks:        util.NewIDLocker(),
 		hostLocks:          util.NewIDLocker(),
-		subsystemLocks:     util.NewIDLocker(),
+		subsystemLocks:     newSubsystemLocker(),
 		backendServer:      backendServer,
 		backendGroupServer: csicommon.ToGroupControllerServer(backendServer),
 		securityKeys:       nil, // Initialize lazily when needed
@@ -197,8 +197,11 @@ func (cs *Server) CreateVolume(
 			return
 		}
 
+		cleanupCtx, cancel := cleanupContext(ctx)
+		defer cancel()
+
 		_, cleanupErr := cs.backendServer.DeleteVolume(
-			ctx,
+			cleanupCtx,
 			&csi.DeleteVolumeRequest{
 				VolumeId: volumeID,
 				Secrets:  req.GetSecrets(),
@@ -222,7 +225,10 @@ func (cs *Server) CreateVolume(
 		// only if there was an error and nvmeofData is not nil, it means resources were created.
 		if err != nil && nvmeofData != nil {
 			log.DebugLog(ctx, "Cleaning up NVMe-oF resources for volume %q due to error: %v", volumeID, err)
-			cleanupErr := cs.cleanupNVMeoFResources(ctx, nvmeofData)
+			cleanupCtx, cancel := cleanupContext(ctx)
+			defer cancel()
+
+			cleanupErr := cs.cleanupNVMeoFResources(cleanupCtx, nvmeofData)
 			if cleanupErr != nil {
 				log.ErrorLog(ctx, "failed to cleanup NVMe-oF resources for volume  %q: %v", volumeID, cleanupErr)
 			}
@@ -864,12 +870,13 @@ func (cs *Server) createNVMeoFResources(
 		}
 	}()
 
-	if acquired := cs.subsystemLocks.TryAcquire(nvmeofData.SubsystemNQN); !acquired {
-		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+	release, err := cs.subsystemLocks.acquire(ctx, nvmeofData.SubsystemNQN)
+	if err != nil {
+		log.ErrorLog(ctx, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 
-		return nil, status.Errorf(codes.Aborted, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+		return nil, status.Errorf(codes.Aborted, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 	}
-	defer cs.subsystemLocks.Release(nvmeofData.SubsystemNQN)
+	defer release()
 
 	// Step 3: Ensure subsystem exists (and listener)
 	if err := ensureSubsystem(ctx, gateway, nvmeofData.SubsystemNQN, networkMask, nvmeofData.ListenerInfo); err != nil {
@@ -933,12 +940,13 @@ func (cs *Server) cleanupNVMeoFResources(
 		}
 	}()
 
-	if acquired := cs.subsystemLocks.TryAcquire(nvmeofData.SubsystemNQN); !acquired {
-		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+	release, err := cs.subsystemLocks.acquire(ctx, nvmeofData.SubsystemNQN)
+	if err != nil {
+		log.ErrorLog(ctx, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 
-		return status.Errorf(codes.Aborted, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+		return status.Errorf(codes.Aborted, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 	}
-	defer cs.subsystemLocks.Release(nvmeofData.SubsystemNQN)
+	defer release()
 
 	// Step 2: Delete namespace
 	// just in case namespace was created. NsID=0 means it was never created.
