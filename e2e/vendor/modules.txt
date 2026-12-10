@@ -1336,14 +1336,14 @@ k8s.io/kubernetes/test/utils/ktesting/format
 k8s.io/kubernetes/test/utils/ktesting/initoption
 k8s.io/kubernetes/test/utils/ktesting/internal
 k8s.io/kubernetes/test/utils/kubeconfig
-# k8s.io/mount-utils v0.37.3
+# k8s.io/mount-utils v0.37.4
 ## explicit; go 1.26.0
 k8s.io/mount-utils
 # k8s.io/pod-security-admission v0.37.3
 ## explicit; go 1.26.0
 k8s.io/pod-security-admission/api
 k8s.io/pod-security-admission/policy
-# k8s.io/streaming v0.37.3
+# k8s.io/streaming v0.37.4
 ## explicit; go 1.26.0
 k8s.io/streaming/pkg/httpstream
 k8s.io/streaming/pkg/httpstream/spdy
