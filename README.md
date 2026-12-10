@@ -236,7 +236,10 @@ if you are interested to contribute to this repo.
 
 ## Troubleshooting
 
-Please submit an issue at: [Issues](https://github.com/ceph/ceph-csi/issues)
+Please refer to the
+[troubleshooting guide](https://ceph.github.io/ceph-csi/troubleshooting/)
+for common debugging steps, or submit an issue at
+[Issues](https://github.com/ceph/ceph-csi/issues).
 
 ## Weekly Bug Triage call
 
