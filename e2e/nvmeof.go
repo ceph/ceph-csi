@@ -195,9 +195,15 @@ var _ = ginkgo.Describe("nvmeof", func() {
 			Expect(subsystemNQN).ShouldNot(BeEmpty())
 
 			// Remove the namespace but keep the volume and its metadata, as an
-			// interrupted DeleteVolume would.
+			// interrupted DeleteVolume would. DeleteVolume only runs once the
+			// kubelet has detached the volume, so wait for the detach first:
+			// dropping the namespace under a live connection leaves the node
+			// with a stale namespace device that the next volume reusing this
+			// ID cannot use.
 			ginkgo.By("deleting the namespace behind the driver's back")
 			err = deletePod(appA.Name, appA.Namespace, f.ClientSet, deployTimeout)
+			Expect(err).ShouldNot(HaveOccurred())
+			err = waitForPVCVolumeAttachmentsCleanup(f.ClientSet, pvcA, deployTimeout)
 			Expect(err).ShouldNot(HaveOccurred())
 
 			// Use the CLI's default management port (5500). The PV's GatewayPort
@@ -238,6 +244,11 @@ var _ = ginkgo.Describe("nvmeof", func() {
 
 			ginkgo.By("remounting the second volume")
 			err = deletePod(appB.Name, appB.Namespace, f.ClientSet, deployTimeout)
+			Expect(err).ShouldNot(HaveOccurred())
+			// Staging an already mounted volume is a no-op in the node plugin,
+			// so wait for the detach before recreating the pod: otherwise the
+			// read below could come from the old mount.
+			err = waitForPVCVolumeAttachmentsCleanup(f.ClientSet, pvcB, deployTimeout)
 			Expect(err).ShouldNot(HaveOccurred())
 			err = createApp(f.ClientSet, appB, deployTimeout)
 			Expect(err).ShouldNot(HaveOccurred())
