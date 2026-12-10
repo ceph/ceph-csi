@@ -16,7 +16,61 @@ limitations under the License.
 
 package util
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+	"syscall"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+// cephErrno returns the (positive) errno of a go-ceph error, or 0.
+func cephErrno(err error) int {
+	var ce interface{ ErrorCode() int } // go-ceph errors carry a negative errno
+	if errors.As(err, &ce) {
+		return -ce.ErrorCode()
+	}
+
+	return 0
+}
+
+// markAuthFailure wraps err with ErrAuthenticationFailed when the cluster
+// refused the connection with EACCES, which is how it answers an unknown user
+// or a key that does not match. A valid user without mon caps may be refused the
+// same way and reported as Unauthenticated too; sidecars treat both codes alike.
+func markAuthFailure(err error) error {
+	if cephErrno(err) == int(syscall.EACCES) {
+		return fmt.Errorf("%w: %w", ErrAuthenticationFailed, err)
+	}
+
+	return err
+}
+
+// StatusFromCephError returns a gRPC status error for err. When the Ceph
+// cluster refused the credentials, the CSI spec codes are used so that sidecars
+// can tell a bad Secret from other failures: Unauthenticated when the key was
+// not accepted (ErrAuthenticationFailed), PermissionDenied when the user is
+// known but lacks the caps (EACCES or EPERM on a later request). Any other
+// error gets the code def. An error that already has a gRPC status keeps it.
+//
+// EPERM is also returned by Ceph for a few reasons that are not about
+// credentials. They are reported as PermissionDenied too, which at worst makes
+// a sidecar re-read a Secret that was fine.
+func StatusFromCephError(err error, def codes.Code) error {
+	if _, ok := status.FromError(err); ok {
+		return err
+	}
+
+	switch errno := cephErrno(err); {
+	case errors.Is(err, ErrAuthenticationFailed):
+		def = codes.Unauthenticated
+	case errno == int(syscall.EACCES), errno == int(syscall.EPERM):
+		def = codes.PermissionDenied
+	}
+
+	return status.Error(def, err.Error())
+}
 
 var (
 	// ErrKeyNotFound is returned when requested key in omap is not found.
@@ -38,4 +92,7 @@ var (
 	ErrConfigNotFound = errors.New("missing configuration for cluster ID")
 	// ErrInvalidVolID is returned when the volume ID cannot be decomposed into a CSI identifier.
 	ErrInvalidVolID = errors.New("invalid volume ID")
+	// ErrAuthenticationFailed is wrapped around the error of a connection that the
+	// Ceph cluster refused because the user or its key was not accepted.
+	ErrAuthenticationFailed = errors.New("authentication failed")
 )

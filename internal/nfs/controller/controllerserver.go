@@ -214,7 +214,7 @@ func (cs *nfsControllerServer) CreateVolume(
 
 	err = nfsVolume.Connect(cr)
 	if err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "failed to connect: %v", err)
+		return nil, util.StatusFromCephError(fmt.Errorf("failed to connect: %w", err), codes.InvalidArgument)
 	}
 	defer nfsVolume.Destroy()
 
@@ -226,7 +226,7 @@ func (cs *nfsControllerServer) CreateVolume(
 	if exportName != "" {
 		err = nfsVolume.SetExportName(exportName)
 		if err != nil {
-			return nil, status.Errorf(codes.Internal, "failed to set export name: %v", err)
+			return nil, util.StatusFromCephError(fmt.Errorf("failed to set export name: %w", err), codes.Internal)
 		}
 	}
 
@@ -236,7 +236,7 @@ func (cs *nfsControllerServer) CreateVolume(
 			return nil, status.Errorf(codes.AlreadyExists, "failed to create export: %v", err)
 		}
 
-		return nil, status.Errorf(codes.InvalidArgument, "failed to create export: %v", err)
+		return nil, util.StatusFromCephError(fmt.Errorf("failed to create export: %w", err), codes.InvalidArgument)
 	}
 
 	log.DebugLog(ctx, "published NFS-export: %s", nfsVolume)
@@ -289,14 +289,14 @@ func (cs *nfsControllerServer) DeleteVolume(
 
 	err = nfsVolume.Connect(cr)
 	if err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "failed to connect: %v", err)
+		return nil, util.StatusFromCephError(fmt.Errorf("failed to connect: %w", err), codes.InvalidArgument)
 	}
 	defer nfsVolume.Destroy()
 
 	err = nfsVolume.DeleteExport()
 	// if the export does not exist, continue with deleting the backend volume
 	if err != nil && !errors.Is(err, nfs.ErrNotFound) {
-		return nil, status.Errorf(codes.InvalidArgument, "failed to delete export: %v", err)
+		return nil, util.StatusFromCephError(fmt.Errorf("failed to delete export: %w", err), codes.InvalidArgument)
 	}
 
 	log.DebugLog(ctx, "NFS-export %q has been deleted", nfsVolume)
@@ -410,21 +410,21 @@ func (cs *nfsControllerServer) ControllerModifyVolume(
 
 	err = nfsVolume.Connect(cr)
 	if err != nil {
-		return nil, status.Errorf(codes.InvalidArgument, "failed to connect: %v", err)
+		return nil, util.StatusFromCephError(fmt.Errorf("failed to connect: %w", err), codes.InvalidArgument)
 	}
 	defer nfsVolume.Destroy()
 
 	if servername, ok := req.GetMutableParameters()[nfs.ParameterServer]; ok {
 		err := nfsVolume.SetServer(servername)
 		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
+			return nil, util.StatusFromCephError(err, codes.Internal)
 		}
 	}
 
 	if clients, ok := req.GetMutableParameters()[nfs.ParameterClients]; ok {
 		err := nfsVolume.SetClients(clients)
 		if err != nil {
-			return nil, status.Error(codes.Internal, err.Error())
+			return nil, util.StatusFromCephError(err, codes.Internal)
 		}
 	}
 

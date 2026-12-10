@@ -17,10 +17,16 @@ limitations under the License.
 package rbd
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
+	"github.com/ceph/go-ceph/rados"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	rbderrors "github.com/ceph/ceph-csi/internal/rbd/errors"
+	"github.com/ceph/ceph-csi/internal/util"
 )
 
 func TestCheckErrAndUndoReserveImageNotFoundWithoutJournalData(t *testing.T) {
@@ -41,6 +47,43 @@ func TestCheckErrAndUndoReserveImageNotFoundWithoutJournalData(t *testing.T) {
 	}
 	if response == nil {
 		t.Fatal("checkErrAndUndoReserve() returned a nil response")
+	}
+}
+
+// The provisioner drops its cached Secret only for Unauthenticated and
+// PermissionDenied, so these must not turn into Internal.
+func TestCredentialErrorCodes(t *testing.T) {
+	t.Parallel()
+
+	// go-ceph has no exported EACCES error, so EPERM stands in for the cause
+	refused := fmt.Errorf("connecting failed: %w: %w", util.ErrAuthenticationFailed, rados.ErrPermissionDenied)
+	noCaps := fmt.Errorf("open pool: %w", rados.ErrPermissionDenied)
+	tests := []struct {
+		name string
+		err  error
+		want codes.Code
+	}{
+		{"key refused", refused, codes.Unauthenticated},
+		{"missing caps", noCaps, codes.PermissionDenied},
+		{"other error", rbderrors.ErrImageNotFound, codes.Internal},
+	}
+	for _, tt := range tests {
+		t.Run("CreateVolume/"+tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := status.Code(getGRPCErrorForCreateVolume(tt.err)); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+		if tt.want == codes.Internal {
+			continue // ErrImageNotFound has its own handling in DeleteVolume
+		}
+		t.Run("DeleteVolume/"+tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := (&ControllerServer{}).checkErrAndUndoReserve(t.Context(), tt.err, "volume-id", &rbdVolume{}, nil)
+			if got := status.Code(err); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

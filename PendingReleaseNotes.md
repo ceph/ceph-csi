@@ -44,6 +44,14 @@
 1. Added an optional `--config` command line argument to set the path of the
    Ceph-CSI config file, defaults to: `/etc/ceph-csi-config/config.json`.
 
+1. `CreateVolume` and `DeleteVolume` of RBD, CephFS, NFS and NVMe-oF, and
+   `ControllerModifyVolume` of CephFS and NFS, now return the gRPC code
+   `Unauthenticated` when Ceph rejects the user or key, and `PermissionDenied`
+   when the user lacks caps, instead of `Internal`, `InvalidArgument` or
+   `Unknown`. This lets the external-provisioner drop a stale cached Secret.
+   Other failures of these calls that returned `Unknown` now return `Internal`.
+   Alerts that match on the old codes need an update.
+
 ## NOTE
 
 - The `--setmetadata` flag has been removed. The flag was deprecated in
