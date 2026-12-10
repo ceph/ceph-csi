@@ -44,6 +44,10 @@
 1. Added an optional `--config` command line argument to set the path of the
    Ceph-CSI config file, defaults to: `/etc/ceph-csi-config/config.json`.
 
+1. NVMe-oF: concurrent `CreateVolume` and `DeleteVolume` requests for one
+   subsystem now wait for each other instead of failing with `Aborted`, and a
+   `CreateVolume` that times out removes what it created.
+
 ## NOTE
 
 - The `--setmetadata` flag has been removed. The flag was deprecated in

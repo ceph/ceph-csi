@@ -81,3 +81,14 @@ func (s *subsystemLocker) acquire(ctx context.Context, nqn string) (func(), erro
 		return nil, waitCtx.Err()
 	}
 }
+
+// cleanupTimeout bounds the rollback of a failed CreateVolume.
+const cleanupTimeout = time.Minute
+
+// cleanupContext returns a context for rolling back a failed request. It keeps
+// the values of ctx but not its cancellation: a request that ran out of time
+// must still remove what it created, or the RBD image and the gateway
+// namespace are leaked.
+func cleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+}

@@ -197,8 +197,11 @@ func (cs *Server) CreateVolume(
 			return
 		}
 
+		cleanupCtx, cancel := cleanupContext(ctx)
+		defer cancel()
+
 		_, cleanupErr := cs.backendServer.DeleteVolume(
-			ctx,
+			cleanupCtx,
 			&csi.DeleteVolumeRequest{
 				VolumeId: volumeID,
 				Secrets:  req.GetSecrets(),
@@ -222,7 +225,10 @@ func (cs *Server) CreateVolume(
 		// only if there was an error and nvmeofData is not nil, it means resources were created.
 		if err != nil && nvmeofData != nil {
 			log.DebugLog(ctx, "Cleaning up NVMe-oF resources for volume %q due to error: %v", volumeID, err)
-			cleanupErr := cs.cleanupNVMeoFResources(ctx, nvmeofData)
+			cleanupCtx, cancel := cleanupContext(ctx)
+			defer cancel()
+
+			cleanupErr := cs.cleanupNVMeoFResources(cleanupCtx, nvmeofData)
 			if cleanupErr != nil {
 				log.ErrorLog(ctx, "failed to cleanup NVMe-oF resources for volume  %q: %v", volumeID, cleanupErr)
 			}
