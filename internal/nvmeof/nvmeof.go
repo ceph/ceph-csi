@@ -443,23 +443,33 @@ func (gw *GatewayRpcClient) GetUUIDBySubsystemAndNameSpaceID(
 	if err != nil {
 		return "", err
 	}
-	// Check if response is valid
 	if resp == nil {
 		return "", fmt.Errorf("received nil response from subsystem %s nsid %d", subsystemNQN, namespaceID)
 	}
 
-	// Check if any namespaces found
-	if len(resp.GetNamespaces()) == 0 {
-		return "", fmt.Errorf("no namespaces found for subsystem %s nsid %d", subsystemNQN, namespaceID)
+	// The gateway reports a missing subsystem as a generic SPDK error and passes
+	// the SPDK JSON-RPC code through, not an errno, so a non-zero status is not
+	// enough to tell "subsystem is gone" from a real gateway failure. Confirm
+	// with the subsystem list instead of matching the code.
+	if resp.GetStatus() != 0 {
+		exists, existsErr := gw.SubsystemExists(ctx, subsystemNQN)
+		if existsErr == nil && !exists {
+			return "", fmt.Errorf("%w: subsystem %s not found: %s",
+				nvmeoferrors.ErrNamespaceNotFound, subsystemNQN, resp.GetErrorMessage())
+		}
+
+		return "", fmt.Errorf("failed to list namespace %d in subsystem %s (status=%d): %s",
+			namespaceID, subsystemNQN, resp.GetStatus(), resp.GetErrorMessage())
 	}
-	// extra validation
+
 	for _, ns := range resp.GetNamespaces() {
 		if ns.GetNsid() == namespaceID {
 			return ns.GetUuid(), nil
 		}
 	}
 
-	return "", fmt.Errorf("namespace with nsid %d not found", namespaceID)
+	return "", fmt.Errorf("%w: namespace with nsid %d not found in subsystem %s",
+		nvmeoferrors.ErrNamespaceNotFound, namespaceID, subsystemNQN)
 }
 
 // CreateSubsystem creates an NVMe-oF subsystem on the gateway.

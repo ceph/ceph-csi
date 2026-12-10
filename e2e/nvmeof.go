@@ -170,6 +170,102 @@ var _ = ginkgo.Describe("nvmeof", func() {
 			validateOmapCount(f, 0, rbdType, nvmeofPool, volumesType)
 		})
 
+		ginkgo.It("does not delete a namespace that was reused by another volume", func() {
+			pvc, err := loadPVC(pvcPath)
+			Expect(err).ShouldNot(HaveOccurred())
+			pvc.Namespace = f.UniqueName
+			pvc.Spec.StorageClassName = &nvmeofStorageClass
+
+			app, err := loadApp(appPath)
+			Expect(err).ShouldNot(HaveOccurred())
+			app.Namespace = f.UniqueName
+
+			ginkgo.By("creating the volume whose deletion will be retried")
+			pvcA, appA := pvc.DeepCopy(), app.DeepCopy()
+			appA.Labels = map[string]string{"app": "delete-retry-a"}
+			err = createPVCAndApp("delete-retry-a", f, pvcA, appA, deployTimeout)
+			Expect(err).ShouldNot(HaveOccurred())
+
+			_, pvA, err := getPVCAndPV(f.ClientSet, pvcA.Name, pvcA.Namespace)
+			Expect(err).ShouldNot(HaveOccurred())
+			Expect(pvA.Spec.CSI).ShouldNot(BeNil())
+			namespaceIDA := pvA.Spec.CSI.VolumeAttributes["NamespaceID"]
+			subsystemNQN := pvA.Spec.CSI.VolumeAttributes["SubsystemNQN"]
+			Expect(namespaceIDA).ShouldNot(BeEmpty())
+			Expect(subsystemNQN).ShouldNot(BeEmpty())
+
+			// Remove the namespace but keep the volume and its metadata, as an
+			// interrupted DeleteVolume would. DeleteVolume only runs once the
+			// kubelet has detached the volume, so wait for the detach first:
+			// dropping the namespace under a live connection leaves the node
+			// with a stale namespace device that the next volume reusing this
+			// ID cannot use.
+			ginkgo.By("deleting the namespace behind the driver's back")
+			err = deletePod(appA.Name, appA.Namespace, f.ClientSet, deployTimeout)
+			Expect(err).ShouldNot(HaveOccurred())
+			err = waitForPVCVolumeAttachmentsCleanup(f.ClientSet, pvcA, deployTimeout)
+			Expect(err).ShouldNot(HaveOccurred())
+
+			// Use the CLI's default management port (5500). The PV's GatewayPort
+			// attribute is not usable here: the driver only fills it when the
+			// StorageClass sets nvmeofGatewayPort, and stores 0 otherwise.
+			gatewayPod, gatewayIP := getNVMeofGateway(f.ClientSet)
+			cmd := fmt.Sprintf(
+				"python3 -m control.cli --server-address %s "+
+					"namespace del --subsystem %s --nsid %s",
+				gatewayIP, subsystemNQN, namespaceIDA)
+			_, stdErr, err := execCommandInPodWithName(f, cmd, gatewayPod, "nvmeof-gateway", rookNamespace)
+			Expect(err).ShouldNot(HaveOccurred(), "failed to delete namespace %s: %s", namespaceIDA, stdErr)
+
+			ginkgo.By("creating a second volume that reuses the namespace ID")
+			pvcB, appB := pvc.DeepCopy(), app.DeepCopy()
+			appB.Labels = map[string]string{"app": "delete-retry-b"}
+			err = createPVCAndApp("delete-retry-b", f, pvcB, appB, deployTimeout)
+			Expect(err).ShouldNot(HaveOccurred())
+
+			_, pvB, err := getPVCAndPV(f.ClientSet, pvcB.Name, pvcB.Namespace)
+			Expect(err).ShouldNot(HaveOccurred())
+			Expect(pvB.Spec.CSI.VolumeAttributes["NamespaceID"]).To(Equal(namespaceIDA))
+
+			ginkgo.By("writing data to the second volume")
+			selectorB := metav1.ListOptions{LabelSelector: "app=delete-retry-b"}
+			fileB := appB.Spec.Containers[0].VolumeMounts[0].MountPath + "/data"
+			dataB := "nvmeof delete retry"
+			_, stdErr, err = execCommandInPod(f,
+				fmt.Sprintf("echo -n '%s' | dd of=%s status=none conv=fsync", dataB, fileB),
+				appB.Namespace, &selectorB)
+			Expect(err).ShouldNot(HaveOccurred())
+			Expect(stdErr).To(BeEmpty())
+
+			// The retry must skip the namespace now owned by the second volume.
+			ginkgo.By("retrying the deletion of the first volume")
+			err = deletePVCAndValidatePV(f.ClientSet, pvcA, deployTimeout)
+			Expect(err).ShouldNot(HaveOccurred())
+
+			ginkgo.By("remounting the second volume")
+			err = deletePod(appB.Name, appB.Namespace, f.ClientSet, deployTimeout)
+			Expect(err).ShouldNot(HaveOccurred())
+			// Staging an already mounted volume is a no-op in the node plugin,
+			// so wait for the detach before recreating the pod: otherwise the
+			// read below could come from the old mount.
+			err = waitForPVCVolumeAttachmentsCleanup(f.ClientSet, pvcB, deployTimeout)
+			Expect(err).ShouldNot(HaveOccurred())
+			err = createApp(f.ClientSet, appB, deployTimeout)
+			Expect(err).ShouldNot(HaveOccurred())
+
+			data, stdErr, err := execCommandInPod(f, "cat "+fileB, appB.Namespace, &selectorB)
+			Expect(err).ShouldNot(HaveOccurred())
+			Expect(stdErr).To(BeEmpty())
+			Expect(data).To(Equal(dataB))
+
+			ginkgo.By("cleaning up")
+			err = deletePVCAndApp("delete-retry-b", f, pvcB, appB)
+			Expect(err).ShouldNot(HaveOccurred())
+
+			validateRBDImageCount(f, 0, nvmeofPool)
+			validateOmapCount(f, 0, rbdType, nvmeofPool, volumesType)
+		})
+
 		ginkgo.It("Resize Filesystem PVC and check application directory size", func() {
 			pvc, err := loadPVC(pvcPath)
 			Expect(err).ShouldNot(HaveOccurred())
