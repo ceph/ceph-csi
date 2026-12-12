@@ -3188,6 +3188,8 @@ var _ = Describe("RBD", func() {
 			}
 		})
 
+		registerVaultTLSTests(f)
+
 		ItFileAndBlockEncryption("create a PVC and bind it to an app with encrypted RBD volume with VaultTokensKMS", func(
 			validator encryptionValidateFunc, _ validateFunc, encType crypto.EncryptionType,
 		) {
