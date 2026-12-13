@@ -17,6 +17,7 @@ limitations under the License.
 package util
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -92,5 +93,40 @@ func TestComposeDecomposeID(t *testing.T) {
 					test, viDecompose, err)
 			}
 		}
+	}
+}
+
+func TestDecomposeCSIIDInvalid(t *testing.T) {
+	t.Parallel()
+
+	// A valid ID with an empty cluster ID, 64 bytes long.
+	validID := "0001-0000--000000000000ffff-00000000-1111-2222-bbbb-cacacacacaca"
+
+	tests := []struct {
+		name string
+		id   string
+	}{
+		{
+			name: "cluster ID length 0xffff",
+			id:   "0001-ffff-" + strings.Repeat("a", 64),
+		},
+		{
+			name: "cluster ID longer than the string",
+			id:   "0001-0100-" + strings.Repeat("a", 64),
+		},
+		{
+			name: "length over 65535 bytes",
+			id:   validID + strings.Repeat("a", 65536),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var ci CSIIdentifier
+			if err := ci.DecomposeCSIID(tt.id); err == nil {
+				t.Errorf("DecomposeCSIID() = %+v, want an error", ci)
+			}
+		})
 	}
 }
