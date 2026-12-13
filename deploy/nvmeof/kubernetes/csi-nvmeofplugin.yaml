@@ -115,7 +115,6 @@ spec:
       restartPolicy: Always
       schedulerName: default-scheduler
       securityContext: {}
-      serviceAccount: ceph-nvmeof-nodeplugin
       serviceAccountName: ceph-nvmeof-nodeplugin
       terminationGracePeriodSeconds: 30
       tolerations:
