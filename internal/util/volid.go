@@ -112,7 +112,7 @@ func (ci CSIIdentifier) ComposeCSIID() (string, error) {
 DecomposeCSIID composes a CSIIdentifier from passed in string.
 */
 func (ci *CSIIdentifier) DecomposeCSIID(composedCSIID string) error {
-	bytesToProcess := uint16(len(composedCSIID))
+	bytesToProcess := len(composedCSIID)
 
 	// if length is less that expected constant elements, then bail out!
 	if bytesToProcess < knownFieldSize {
@@ -131,7 +131,7 @@ func (ci *CSIIdentifier) DecomposeCSIID(composedCSIID string) error {
 	if err != nil {
 		return err
 	}
-	clusterIDLength := binary.BigEndian.Uint16(buf16)
+	clusterIDLength := int(binary.BigEndian.Uint16(buf16))
 	// 4 for length encoding and 1 for '-' separator
 	bytesToProcess -= 5
 
