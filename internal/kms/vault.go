@@ -361,6 +361,9 @@ func (vc *vaultConnection) initCertificates(
 		}
 		pem, legacyCA := secrets[cert.name]
 		if cert.env == api.EnvVaultCACert && legacyCA {
+			if pem == "" {
+				return fmt.Errorf("empty vault CA in CSI request secret %s", cert.name)
+			}
 			log.WarningLogMsg("vaultCAFromSecret %q was found in the CSI request secrets; "+
 				"this lookup is deprecated, use a Kubernetes Secret with the CA in its cert field", cert.name)
 		} else {

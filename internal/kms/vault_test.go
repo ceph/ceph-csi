@@ -187,6 +187,13 @@ func TestVaultCertificateSecrets(t *testing.T) {
 			want:    map[string]string{api.EnvVaultCACert: "legacy-ca"},
 		},
 		{
+			name:    "empty legacy CA fails without Kubernetes fallback",
+			config:  map[string]any{"vaultCAFromSecret": "ca"},
+			secrets: map[string]string{"ca": ""},
+			data:    map[string]map[string]string{"ca": {"cert": "ca-pem"}},
+			wantErr: "empty vault CA in CSI request secret ca",
+		},
+		{
 			name:   "CA falls back to Kubernetes Secret",
 			config: map[string]any{"vaultCAFromSecret": "ca"},
 			data:   map[string]map[string]string{"ca": {"cert": "ca-pem"}},
@@ -226,6 +233,13 @@ func TestVaultCertificateSecrets(t *testing.T) {
 			name:   "missing CA field",
 			config: map[string]any{"vaultCAFromSecret": "ca"},
 			data:   map[string]map[string]string{"ca": {}}, calls: 1, wantErr: "missing or empty",
+		},
+		{
+			name:    "empty CA field in Kubernetes Secret",
+			config:  map[string]any{"vaultCAFromSecret": "ca"},
+			data:    map[string]map[string]string{"ca": {"cert": ""}},
+			calls:   1,
+			wantErr: "missing or empty",
 		},
 		{
 			name:   "empty client certificate",
