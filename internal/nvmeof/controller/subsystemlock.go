@@ -74,6 +74,13 @@ func (s *subsystemLocker) acquire(ctx context.Context, nqn string) (func(), erro
 
 	select {
 	case l.held <- struct{}{}:
+		// select picks either case when both are ready
+		if err := waitCtx.Err(); err != nil {
+			release()
+
+			return nil, err
+		}
+
 		return release, nil
 	case <-waitCtx.Done():
 		leave()

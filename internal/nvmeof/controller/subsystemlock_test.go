@@ -240,6 +240,21 @@ func TestSubsystemLockCleanupWhileBusy(t *testing.T) {
 	require.Equal(t, []string{"held"}, f.images(), "namespace of the failed create was left on the gateway")
 }
 
+// A request that is already canceled must not get an idle lock.
+func TestSubsystemLockCanceledContext(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	s := newSubsystemLocker()
+	for range 100 {
+		release, err := s.acquire(ctx, "nqn")
+		require.ErrorIs(t, err, context.Canceled)
+		require.Nil(t, release)
+	}
+	require.Empty(t, s.locks)
+}
+
 // Create and delete loops on a subsystem that keeps becoming empty: a delete
 // must never remove the subsystem under a running create.
 func TestSubsystemLockCreateDeleteStress(t *testing.T) {
