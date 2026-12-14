@@ -70,7 +70,7 @@ func (gos *GetOmapStep) update() error {
 		gos.canIterate = false
 		return gos.err
 	}
-	err := getErrorIfNegative(*gos.rval)
+	err := getError(*gos.rval)
 	gos.canIterate = (err == nil)
 	return err
 }
