@@ -884,7 +884,7 @@ func NewSnapshotOptionsFromID(
 	sid.FsSubvolName = imageAttributes.SourceName
 
 	volOptions.SubVolume.VolID = sid.FsSubvolName
-	volOptions.Owner = imageAttributes.Owner
+	volOptions.Owner = imageAttributes.GetSnapshotOwner()
 	vol := core.NewSubVolume(volOptions.conn, &volOptions.SubVolume, volOptions.ClusterID, clusterName)
 
 	if imageAttributes.KmsID != "" && volOptions.Encryption == nil {

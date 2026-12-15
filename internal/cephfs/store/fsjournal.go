@@ -348,8 +348,8 @@ func ReserveSnap(
 	imageUUID, vid.FsSnapshotName, err = j.ReserveName(
 		ctx, volOptions.MetadataPool, util.InvalidPoolID,
 		volOptions.MetadataPool, util.InvalidPoolID, snap.RequestName,
-		snap.NamePrefix, parentSubVolName, kmsID, snap.ReservedID, "",
-		volOptions.Owner, encryptionType)
+		snap.NamePrefix, parentSubVolName, kmsID, snap.ReservedID, volOptions.Owner,
+		"", encryptionType)
 	if err != nil {
 		return nil, err
 	}
