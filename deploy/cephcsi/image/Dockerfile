@@ -81,12 +81,16 @@ LABEL maintainers="Ceph-CSI Authors" \
 
 COPY --from=builder ${SRC_DIR}/_output/cephcsi /usr/local/bin/cephcsi
 
+# NOTE: thrift is intentionally not installed: the required thrift version differs per
+# el9 (thrift0.25, obsoletes thrift) and el10 (thrift 0.20); the correct dependency is
+# pulled in automatically via ceph-common -> parquet-libs, so requesting it explicitly
+# breaks depsolve on one of the variants.
 RUN true \
   && rpm -ivh ${CEPH_RELEASE_RPM} \
   && microdnf -y install \
     kmod nfs-utils nvme-cli epel-release psmisc e2fsprogs xfsprogs cryptsetup attr logrotate \
     --setopt=install_weak_deps=0 --setopt=tsflags=nodocs \
-  && microdnf -y install --enablerepo=crb thrift librados2 librbd1 libcephfs2 ceph-common ceph-fuse rbd-nbd btrfs-progs --setopt=install_weak_deps=0 --setopt=tsflags=nodocs \
+  && microdnf -y install --enablerepo=crb librados2 librbd1 libcephfs2 ceph-common ceph-fuse rbd-nbd btrfs-progs --setopt=install_weak_deps=0 --setopt=tsflags=nodocs \
   && microdnf clean all \
   && true
 
