@@ -50,7 +50,9 @@ func (rv *rbdVolume) HandleParentImageExistence(
 			return fmt.Errorf("failed to delete temporary rbd image %s: %w", rv, err)
 		}
 
-		err = rv.flattenRbdImage(ctx, true, 0, 0)
+		// flattening requested through csi-addons is not affected by the issue
+		// behind the DisableRBDFlatten feature gate, so it bypasses the gate.
+		err = rv.scheduleFlatten(ctx, true)
 		if err != nil {
 			return fmt.Errorf("failed to flatten image %s: %w", rv, err)
 		}

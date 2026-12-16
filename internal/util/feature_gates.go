@@ -30,10 +30,15 @@ const (
 	// SlowGRPCRestart restarts the process when a unary gRPC call is stuck
 	// for more than 10 minutes. Enabled by default.
 	SlowGRPCRestart FeatureGate = "SlowGRPCRestart"
+	// DisableRBDFlatten prevents ceph-csi from flattening RBD images.
+	// Enabled by default.
+	DisableRBDFlatten FeatureGate = "DisableRBDFlatten"
 )
 
 var defaultFeatureGates = map[FeatureGate]bool{
 	SlowGRPCRestart: true,
+	// Default true is TEMPORARY until https://github.com/ceph/ceph-csi/issues/6839 is resolved.
+	DisableRBDFlatten: true,
 }
 
 var activeFeatureGates map[FeatureGate]bool

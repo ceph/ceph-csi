@@ -70,6 +70,11 @@ var (
 	// ErrMounterUnknown is returned when the mounter type for a volume is not stored in metadata.
 	// This can happen for volumes created before mounter metadata tracking was added.
 	ErrMounterUnknown = errors.New("mounter type unknown")
+	// ErrFlattenDisabled is returned when an operation requires flattening an
+	// RBD image, but flattening is disabled by the DisableRBDFlatten feature
+	// gate.
+	ErrFlattenDisabled = fmt.Errorf("%w: rbd image flattening is disabled by feature gate DisableRBDFlatten",
+		ErrFailedPrecondition)
 )
 
 // ErrorCode is an interface that defines a method to return an error code.
