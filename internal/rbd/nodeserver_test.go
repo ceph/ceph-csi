@@ -310,3 +310,15 @@ func TestReadAffinity_GetReadAffinityMapOptions(t *testing.T) {
 		})
 	}
 }
+
+//nolint:paralleltest // mutates package-level kernelRelease and global feature gate state
+func TestFlattenImageBeforeMappingDisabledByGate(t *testing.T) {
+	require.NoError(t, util.InitFeatureGates(""))
+	defer func() { require.NoError(t, util.InitFeatureGates("")) }()
+	origKernelRelease := kernelRelease
+	kernelRelease = "3.10.0-1062.el7.x86_64" // not in deepFlattenSupport list
+	defer func() { kernelRelease = origKernelRelease }()
+
+	err := flattenImageBeforeMapping(t.Context(), &rbdVolume{})
+	require.NoError(t, err)
+}
