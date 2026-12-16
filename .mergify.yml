@@ -20,13 +20,13 @@ queue_rules:
     batch_size: 1
     queue_conditions:
       - author!=dependabot[bot]
+      - "#approved-reviews-by>=2"
+      - "approved-reviews-by=@ceph/ceph-csi-contributors"
+      - "approved-reviews-by=@ceph/ceph-csi-maintainers"
       - and: &shared_queue_conditions
           # requirements for any branch
           - label!=DNM
-          - "#approved-reviews-by>=2"
           - "#changes-requested-reviews-by=0"
-          - "approved-reviews-by=@ceph/ceph-csi-contributors"
-          - "approved-reviews-by=@ceph/ceph-csi-maintainers"
           - "check-success=DCO"
           - or:
               - and:
@@ -98,6 +98,9 @@ queue_rules:
     batch_size: 1
     queue_conditions:
       - author=dependabot[bot]
+      # dependabot PRs only need a single approval from a contributor;
+      # maintainers are contributors too
+      - "approved-reviews-by=@ceph/ceph-csi-contributors"
       - and: *shared_queue_conditions
 
 merge_queue:
