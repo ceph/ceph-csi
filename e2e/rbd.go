@@ -4094,7 +4094,7 @@ var _ = Describe("RBD", func() {
 		})
 
 		It("validate mount options in app pod", func() {
-			mountFlags := []string{"discard"}
+			mountFlags := []string{"discard", "errors=remount-ro"}
 			err := checkMountOptions(pvcPath, appPath, f, mountFlags)
 			if err != nil {
 				logAndFail("failed to check mount options: %v", err)
