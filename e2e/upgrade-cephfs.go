@@ -273,6 +273,7 @@ var _ = Describe("CephFS Upgrade Testing", func() {
 				if err != nil {
 					logAndFail("failed to d chdir: %v", err)
 				}
+				deployingUpgradeBase = false
 				deployCephfsPlugin()
 
 				err = waitForDeploymentComplete(f.ClientSet, cephFSDeployment.getDeploymentName(), cephCSINamespace, deployTimeout)
