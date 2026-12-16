@@ -946,6 +946,10 @@ func flattenClonedRbdImages(
 	return nil
 }
 
+func flattenDisabled() bool {
+	return util.IsFeatureGateEnabled(util.DisableRBDFlatten)
+}
+
 func (ri *rbdImage) flattenRbdImage(
 	ctx context.Context,
 	forceFlatten bool,
@@ -973,6 +977,26 @@ func (ri *rbdImage) flattenRbdImage(
 		return nil
 	}
 
+	// When the DisableRBDFlatten feature gate is on, ceph-csi must never
+	// flatten RBD images. A soft-limit-only trigger skips the async flatten;
+	// a hard limit or force flatten fails instead of flattening.
+	if flattenDisabled() {
+		if forceFlatten || depth >= hardlimit {
+			return fmt.Errorf("%w: image %s requires flattening", rbderrors.ErrFlattenDisabled, ri)
+		}
+
+		return nil
+	}
+
+	return ri.scheduleFlatten(ctx, forceFlatten || depth >= hardlimit)
+}
+
+// scheduleFlatten adds a Ceph manager task to flatten the image, falling back
+// to a synchronous flatten when the task manager is not supported and
+// mustFlatten is set. When mustFlatten is set and the task was added,
+// ErrFlattenInProgress is returned. It does not check the DisableRBDFlatten
+// feature gate.
+func (ri *rbdImage) scheduleFlatten(ctx context.Context, mustFlatten bool) error {
 	log.DebugLog(ctx, "rbd: adding task to flatten image %q", ri)
 
 	ta, err := ri.conn.GetTaskAdmin()
@@ -993,7 +1017,7 @@ func (ri *rbdImage) flattenRbdImage(
 
 			return err
 		}
-		if forceFlatten || depth >= hardlimit {
+		if mustFlatten {
 			return fmt.Errorf("%w: flatten is in progress for image %s", rbderrors.ErrFlattenInProgress, ri.RbdImageName)
 		}
 		log.DebugLog(ctx, "successfully added task to flatten image %q", ri)
@@ -1003,7 +1027,7 @@ func (ri *rbdImage) flattenRbdImage(
 			ctx,
 			"task manager does not support flatten,image will be flattened once hardlimit is reached: %v",
 			err)
-		if forceFlatten || depth >= hardlimit {
+		if mustFlatten {
 			flattenImageErr := ri.flatten()
 			if err != nil {
 				log.ErrorLog(ctx, "rbd failed to flatten image %s %s: %v", ri.Pool, ri.RbdImageName, err)
