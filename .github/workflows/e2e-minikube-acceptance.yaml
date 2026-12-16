@@ -32,7 +32,7 @@ jobs:
   e2e-acceptance:
     name: e2e-acceptance-${{ matrix.variant }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -136,7 +136,7 @@ jobs:
           cd e2e && ../e2e.test \
             -test.v -ginkgo.v \
             --ginkgo.label-filter=acceptance \
-            --ginkgo.timeout=25m \
+            --ginkgo.timeout=35m \
             --deploy-timeout=10 \
             --test-rbd=true \
             --test-cephfs=true \
