@@ -318,6 +318,13 @@ func (yrn *yamlResourceNamespaced) Do(action kubectlAction) error {
 		data = enableFencingInTemplate(data)
 	}
 
+	// keep the previous RBD flattening behavior in e2e by opting out of the
+	// default-on DisableRBDFlatten feature gate.
+	// Older releases deployed for upgrade testing do not know the gate.
+	if !deployingUpgradeBase {
+		data = enableRBDFlattenInTemplate(data)
+	}
+
 	if yrn.crushLocationLabels != "" {
 		data = addCrsuhLocationLabels(data, yrn.crushLocationLabels)
 	}

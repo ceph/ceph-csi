@@ -1068,6 +1068,43 @@ func enableFencingInTemplate(template string) string {
 	return strings.ReplaceAll(template, "# - \"--enable-fencing=true\"", "- \"--enable-fencing=true\"")
 }
 
+// rbdTypeArgRe matches the "--type=rbd" cephcsi argument, capturing its indentation.
+var rbdTypeArgRe = regexp.MustCompile(`(?m)^(\s*)- "--type=rbd"$`)
+
+// enableRBDFlattenInTemplate opts out of the default-on DisableRBDFlatten
+// feature gate in the cephcsi rbd containers, so the e2e suite keeps the
+// previous flattening behavior.
+func enableRBDFlattenInTemplate(template string) string {
+	return rbdTypeArgRe.ReplaceAllString(template,
+		"${1}- \"--type=rbd\"\n${1}- \"--feature-gates=DisableRBDFlatten=false\"")
+}
+
+// rbdFlattenDisabled reports whether the deployed cephcsi rbd provisioner runs
+// with the DisableRBDFlatten feature gate enabled, which is the default when
+// the gate is not set in its --feature-gates argument.
+func rbdFlattenDisabled(f *framework.Framework) (bool, error) {
+	name := rbdDeployment.getDeploymentName()
+	dep, err := f.ClientSet.AppsV1().Deployments(cephCSINamespace).Get(context.TODO(), name, metav1.GetOptions{})
+	if err != nil {
+		return false, fmt.Errorf("failed to get deployment %s: %w", name, err)
+	}
+	for _, c := range dep.Spec.Template.Spec.Containers {
+		for _, arg := range c.Args {
+			gates, ok := strings.CutPrefix(arg, "--feature-gates=")
+			if !ok {
+				continue
+			}
+			for gate := range strings.SplitSeq(gates, ",") {
+				if v, found := strings.CutPrefix(gate, "DisableRBDFlatten="); found {
+					return strconv.ParseBool(v)
+				}
+			}
+		}
+	}
+
+	return true, nil
+}
+
 func addCrsuhLocationLabels(template, labels string) string {
 	return strings.ReplaceAll(template, "# - \"--crush-location-labels=topology.io/zone,topology.io/rack\"",
 		"- \"--crush-location-labels="+labels+"\"")
