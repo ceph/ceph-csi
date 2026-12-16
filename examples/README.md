@@ -117,9 +117,10 @@ Other helper scripts:
 Before continuing, make sure you enabled the required
 feature gate `VolumeSnapshotDataSource=true` in your Kubernetes cluster.
 
-In the `examples/rbd` directory you will find two files related to snapshots:
-[snapshotclass.yaml](./rbd/snapshotclass.yaml) and
-[snapshot.yaml](./rbd/snapshot.yaml).
+The following steps use [snapshotclass.yaml](./rbd/snapshotclass.yaml) and
+[snapshot.yaml](./rbd/snapshot.yaml) for a filesystem PVC.
+For raw block PVCs, see the
+[block snapshot and restore example](../docs/snap-clone.md#restore-a-raw-block-pvc).
 
 Once you created your RBD volume, you'll need to customize at least
 `snapshotclass.yaml` and make sure the `clusterid` parameter matches

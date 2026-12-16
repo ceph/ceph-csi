@@ -121,9 +121,11 @@ cephfs-pvc-restore   Bound    pvc-95308c75-6c93-4928-a551-6b5137192209   1Gi    
 
 ## Create RBD Snapshot and Clone Volume
 
-In the `examples/rbd` directory you will find two files related to snapshots:
-[snapshotclass.yaml](https://github.com/ceph/ceph-csi/blob/devel/examples/rbd/snapshotclass.yaml)
-and [snapshot.yaml](https://github.com/ceph/ceph-csi/blob/devel/examples/rbd/snapshot.yaml)
+The filesystem and raw block examples in `examples/rbd` share the
+VolumeSnapshotClass defined in
+[snapshotclass.yaml](https://github.com/ceph/ceph-csi/blob/devel/examples/rbd/snapshotclass.yaml).
+For a filesystem PVC, create the snapshot with
+[snapshot.yaml](https://github.com/ceph/ceph-csi/blob/devel/examples/rbd/snapshot.yaml).
 
 Once you created RBD PVC, you'll need to customize `snapshotclass.yaml` and
 make sure the `clusterid` parameter matches `clusterid` mentioned in the
@@ -171,6 +173,34 @@ and a testing pod [pod-restore.yaml](https://github.com/ceph/ceph-csi/blob/devel
 ```bash
 kubectl create -f pvc-restore.yaml
 kubectl create -f pod-restore.yaml
+```
+
+#### Restore a raw block PVC
+
+Use a raw block snapshot because the RBD provisioner prevents
+volume mode conversion.
+
+If you haven't already created `csi-rbdplugin-snapclass`, set `clusterID` in
+`snapshotclass.yaml` to match your StorageClass and
+[create the snapshot class](#create-rbd-snapshotclass).
+
+```bash
+kubectl create -f raw-block-pvc.yaml
+```
+
+If your StorageClass uses `WaitForFirstConsumer`, run
+`kubectl create -f raw-block-pod.yaml` to trigger binding. Once the pod is
+running, run `kubectl delete -f raw-block-pod.yaml` to release the volume
+before taking the snapshot.
+
+```bash
+kubectl wait --for=jsonpath='{.status.phase}'=Bound \
+    pvc/raw-block-pvc --timeout=5m
+kubectl create -f snapshot-block.yaml
+kubectl wait --for=jsonpath='{.status.readyToUse}'=true \
+    volumesnapshot/rbd-block-pvc-snapshot --timeout=5m
+kubectl create -f pvc-block-restore.yaml
+kubectl create -f pod-block-restore.yaml
 ```
 
 ### Clone RBD PVC
