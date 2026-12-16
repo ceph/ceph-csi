@@ -4685,6 +4685,28 @@ var _ = Describe("RBD", func() {
 		)
 
 		It(
+			"keep restored Block PVC data when the snapshot parent image is in trash",
+			func() {
+				// with DisableRBDFlatten=false (as yaml deployments set it) the old
+				// flattening behavior is kept and restored Block PVC data can be lost
+				flattenDisabled, err := rbdFlattenDisabled(f)
+				if err != nil {
+					logAndFail("failed to read the DisableRBDFlatten feature gate: %v", err)
+				}
+				if !flattenDisabled {
+					Skip("RBD flattening is enabled, restored Block PVC data can be lost, " +
+						"see https://github.com/ceph/ceph-csi/issues/6839")
+				}
+				// krbd maps the parent of a clone too, and refuses parents with
+				// features it does not support
+				if !kernel.CheckKernelSupport(kernelRelease, fastDiffSupport) {
+					Skip("kernel does not support fast-diff, skipping flatten gate test")
+				}
+				validateRestoredBlockDataWithTrashedParent(f)
+			},
+		)
+
+		It(
 			"validate PVC mounting if snapshot and parent PVC are deleted chained with depth 2",
 			func() {
 				snapChainDepth := 2
