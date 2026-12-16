@@ -40,7 +40,7 @@ import (
 )
 
 const (
-	defaultMountPermission = os.FileMode(0o777)
+	defaultMountPermission = os.FileMode(0o750)
 	// Address of the NFS server.
 	paramShare     = "share"
 	paramClusterID = "clusterID"
