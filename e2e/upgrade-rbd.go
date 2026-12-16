@@ -282,6 +282,7 @@ var _ = Describe("RBD Upgrade Testing", func() {
 				if err != nil {
 					logAndFail("failed to change directory: %v", err)
 				}
+				deployingUpgradeBase = false
 
 				deployRBDPlugin()
 
