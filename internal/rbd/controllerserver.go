@@ -399,6 +399,9 @@ func getGRPCErrorForCreateVolume(err error) error {
 	if errors.Is(err, rbderrors.ErrFlattenInProgress) {
 		return status.Error(codes.Aborted, err.Error())
 	}
+	if errors.Is(err, rbderrors.ErrFlattenDisabled) {
+		return status.Error(codes.FailedPrecondition, err.Error())
+	}
 
 	return status.Error(codes.Internal, err.Error())
 }
@@ -767,6 +770,12 @@ func flattenTemporaryClonedImages(ctx context.Context, rbdVol *rbdVolume, cr *ut
 				"rbd image %q has %d snapshots but child images cannot be flattened",
 				rbdVol, len(snaps))
 		}
+		if flattenDisabled() {
+			// flattening is disabled, still report ResourceExhausted at the hard limit.
+			log.DebugLog(ctx, "flattening disabled by feature gate %s, not flattening cloned images", util.DisableRBDFlatten)
+
+			return status.Errorf(codes.ResourceExhausted, "rbd image %s has %d snapshots", rbdVol, len(snaps))
+		}
 		err = flattenClonedRbdImages(
 			ctx,
 			children,
@@ -793,6 +802,12 @@ func flattenTemporaryClonedImages(ctx context.Context, rbdVol *rbdVolume, cr *ut
 			// if none of the child images(are in trash) exist, we can't flatten them.
 			// return nil since we have only reach the soft limit.
 			log.DebugLog(ctx, "child images of image %q cannot be flatten", rbdVol)
+
+			return nil
+		}
+		if flattenDisabled() {
+			// flattening is disabled, skip flattening at the soft limit.
+			log.DebugLog(ctx, "flattening disabled by feature gate %s, not flattening cloned images", util.DisableRBDFlatten)
 
 			return nil
 		}
@@ -1495,17 +1510,21 @@ func cloneFromSnapshot(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 
-	err = vol.flattenRbdImage(ctx, false, rbdHardMaxCloneDepth, rbdSoftMaxCloneDepth)
-	if errors.Is(err, rbderrors.ErrFlattenInProgress) {
-		// if flattening is in progress, return error and do not cleanup
-		return nil, status.Error(codes.Internal, err.Error())
-	} else if err != nil {
-		uErr := undoSnapshotCloning(ctx, rbdVol, rbdSnap, vol, cr)
-		if uErr != nil {
-			log.WarningLog(ctx, "failed undoing reservation of snapshot: %s %v", rbdSnap.RequestName, uErr)
-		}
+	// skip the flatten entirely when disabled, an error here would trigger
+	// undoSnapshotCloning and delete an already-created snapshot.
+	if !flattenDisabled() {
+		err = vol.flattenRbdImage(ctx, false, rbdHardMaxCloneDepth, rbdSoftMaxCloneDepth)
+		if errors.Is(err, rbderrors.ErrFlattenInProgress) {
+			// if flattening is in progress, return error and do not cleanup
+			return nil, status.Error(codes.Internal, err.Error())
+		} else if err != nil {
+			uErr := undoSnapshotCloning(ctx, rbdVol, rbdSnap, vol, cr)
+			if uErr != nil {
+				log.WarningLog(ctx, "failed undoing reservation of snapshot: %s %v", rbdSnap.RequestName, uErr)
+			}
 
-		return nil, status.Error(codes.Internal, err.Error())
+			return nil, status.Error(codes.Internal, err.Error())
+		}
 	}
 
 	// Update snapshot-name/snapshot-namespace/snapshotcontent-name details on
