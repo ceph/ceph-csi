@@ -759,7 +759,7 @@ func flattenImageBeforeMapping(
 			return err
 		}
 	}
-	if !kernel.CheckKernelSupport(kernelRelease, deepFlattenSupport) && !skipForceFlatten {
+	if !kernel.CheckKernelSupport(kernelRelease, deepFlattenSupport) && !skipForceFlatten && !flattenDisabled() {
 		feature, err = volOptions.checkImageChainHasFeature(ctx, librbd.FeatureDeepFlatten)
 		if err != nil {
 			return err

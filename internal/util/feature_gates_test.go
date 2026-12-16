@@ -65,3 +65,16 @@ func TestIsFeatureGateEnabledBeforeInit(t *testing.T) {
 
 	require.True(t, IsFeatureGateEnabled(SlowGRPCRestart))
 }
+
+//nolint:paralleltest // mutates package-level activeFeatureGates
+func TestInitFeatureGatesDisableRBDFlattenDefault(t *testing.T) {
+	require.NoError(t, InitFeatureGates(""))
+	require.True(t, IsFeatureGateEnabled(DisableRBDFlatten))
+}
+
+//nolint:paralleltest // mutates package-level activeFeatureGates
+func TestInitFeatureGatesDisableRBDFlattenFalse(t *testing.T) {
+	require.NoError(t, InitFeatureGates("DisableRBDFlatten=false"))
+	defer func() { require.NoError(t, InitFeatureGates("")) }()
+	require.False(t, IsFeatureGateEnabled(DisableRBDFlatten))
+}

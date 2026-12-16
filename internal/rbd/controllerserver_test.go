@@ -399,3 +399,12 @@ func TestUnrecognizedKeys(t *testing.T) {
 		})
 	}
 }
+
+func TestGetGRPCErrorForCreateVolumeFlattenDisabled(t *testing.T) {
+	t.Parallel()
+
+	err := getGRPCErrorForCreateVolume(rbderrors.ErrFlattenDisabled)
+	if code := status.Code(err); code != codes.FailedPrecondition {
+		t.Fatalf("getGRPCErrorForCreateVolume() code = %v, want %v", code, codes.FailedPrecondition)
+	}
+}
