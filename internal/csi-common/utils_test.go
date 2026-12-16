@@ -871,7 +871,6 @@ func TestKillOnSlowGRPCStuckHandler(t *testing.T) {
 
 	blockDone := make(chan struct{})
 	info := &grpc.UnaryServerInfo{FullMethod: "/csi.v1.Node/NodeStageVolume"}
-	//nolint:unparam // first return is always nil; signature must match grpc.UnaryHandler
 	handler := func(_ context.Context, _ any) (any, error) {
 		<-blockDone
 
