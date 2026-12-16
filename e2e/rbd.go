@@ -4673,6 +4673,13 @@ var _ = Describe("RBD", func() {
 		It(
 			"validate ROX restore skips flatten and RW restore flattens with trashed parents",
 			func() {
+				flattenDisabled, err := rbdFlattenDisabled(f)
+				if err != nil {
+					logAndFail("failed to read the DisableRBDFlatten feature gate: %v", err)
+				}
+				if flattenDisabled {
+					Skip("RBD flattening is disabled by the DisableRBDFlatten feature gate")
+				}
 				validateCloneDepthFlattenWithTrashedParents(f)
 			},
 		)
