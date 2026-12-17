@@ -63,7 +63,7 @@ func ExecuteCommandWithNSEnter(ctx context.Context, netPath, program string, arg
 
 	err := cmd.Run()
 	stdout := stdoutBuf.String()
-	stderr := stderrBuf.String()
+	stderr := stripsecrets.InText(stderrBuf.String())
 
 	if err != nil {
 		err = fmt.Errorf("an error (%w) occurred while running %s args: %v", err, nsenter, sanitizedArgs)
@@ -97,7 +97,7 @@ func ExecCommand(ctx context.Context, program string, args ...string) (string, s
 
 	err := cmd.Run()
 	stdout := stdoutBuf.String()
-	stderr := stderrBuf.String()
+	stderr := stripsecrets.InText(stderrBuf.String())
 
 	if err != nil {
 		err = fmt.Errorf("an error (%w) occurred while running %s args: %v", err, program, sanitizedArgs)
@@ -143,7 +143,7 @@ func ExecCommandWithTimeout(
 
 	err := cmd.Run()
 	stdout := stdoutBuf.String()
-	stderr := stderrBuf.String()
+	stderr := stripsecrets.InText(stderrBuf.String())
 	if err != nil {
 		// if its a timeout log return context deadline exceeded error message
 		if errors.Is(cctx.Err(), context.DeadlineExceeded) {
