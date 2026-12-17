@@ -83,3 +83,72 @@ func stripSecret(out []string) bool {
 
 	return false
 }
+
+// inTextMarker describes one of the arguments that carry a secret, as it can
+// appear inside free text such as the stderr of a command that echoed its own
+// arguments.
+type inTextMarker struct {
+	arg      string
+	stripped string
+	// valueSeparators holds the bytes that end the secret value. A comma only
+	// ends the value of "secret=", where it separates it from the next option.
+	valueSeparators string
+}
+
+var inTextMarkers = []inTextMarker{
+	{arg: keyArg, stripped: strippedKey, valueSeparators: " \t\n\r"},
+	{arg: keyFileArg, stripped: strippedKeyFile, valueSeparators: " \t\n\r"},
+	{arg: secretArg, stripped: strippedSecret, valueSeparators: " \t\n\r,"},
+}
+
+// InText strips values of either "--key", "--keyfile" or "secret=" from free
+// text. It is meant for output that repeats command line arguments, such as the
+// stderr of a command that echoes its own arguments when it fails. Every
+// occurrence is stripped, unlike InArgs, which expects a single one. The text is
+// walked once, so the cost stays linear in the length of the output.
+func InText(text string) string {
+	var out strings.Builder
+	out.Grow(len(text))
+
+	for i := 0; i < len(text); {
+		marker, found := inTextMarkerAt(text[i:])
+		if !found {
+			out.WriteByte(text[i])
+			i++
+
+			continue
+		}
+
+		out.WriteString(marker.stripped)
+		rest := text[i+len(marker.arg):]
+		end := strings.IndexAny(rest, marker.valueSeparators)
+		if end < 0 {
+			return out.String()
+		}
+		i += len(marker.arg) + end
+	}
+
+	return out.String()
+}
+
+// inTextMarkerAt returns the marker the text starts with, if it starts with one.
+func inTextMarkerAt(text string) (inTextMarker, bool) {
+	for _, marker := range inTextMarkers {
+		if strings.HasPrefix(text, marker.arg) {
+			return marker, true
+		}
+	}
+
+	return inTextMarker{}, false
+}
+
+// skipSecretValue drops the secret value at the start of rest, up to the
+// separator that ends it, and returns what follows.
+func skipSecretValue(rest string, marker inTextMarker) string {
+	end := strings.IndexAny(rest, marker.valueSeparators)
+	if end < 0 {
+		return ""
+	}
+
+	return rest[end:]
+}
