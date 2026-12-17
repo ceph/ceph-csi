@@ -104,45 +104,42 @@ var inTextMarkers = []inTextMarker{
 // InText strips values of either "--key", "--keyfile" or "secret=" from free
 // text. It is meant for output that repeats command line arguments, such as the
 // stderr of a command that echoes its own arguments when it fails. Every
-// occurrence is stripped, unlike InArgs, which expects a single one.
+// occurrence is stripped, unlike InArgs, which expects a single one. The text is
+// walked once, so the cost stays linear in the length of the output.
 func InText(text string) string {
 	var out strings.Builder
+	out.Grow(len(text))
 
-	rest := text
-	for {
-		idx, marker := nextInTextMarker(rest)
-		if idx < 0 {
-			out.WriteString(rest)
+	for i := 0; i < len(text); {
+		marker, found := inTextMarkerAt(text[i:])
+		if !found {
+			out.WriteByte(text[i])
+			i++
 
-			break
+			continue
 		}
 
-		out.WriteString(rest[:idx])
 		out.WriteString(marker.stripped)
-		rest = skipSecretValue(rest[idx+len(marker.arg):], marker)
+		rest := text[i+len(marker.arg):]
+		end := strings.IndexAny(rest, marker.valueSeparators)
+		if end < 0 {
+			return out.String()
+		}
+		i += len(marker.arg) + end
 	}
 
 	return out.String()
 }
 
-// nextInTextMarker returns the position of the first secret carrying argument
-// in text, and the marker that matched.
-func nextInTextMarker(text string) (int, inTextMarker) {
-	idx := -1
-	var found inTextMarker
-
+// inTextMarkerAt returns the marker the text starts with, if it starts with one.
+func inTextMarkerAt(text string) (inTextMarker, bool) {
 	for _, marker := range inTextMarkers {
-		pos := strings.Index(text, marker.arg)
-		if pos < 0 {
-			continue
-		}
-		if idx < 0 || pos < idx {
-			idx = pos
-			found = marker
+		if strings.HasPrefix(text, marker.arg) {
+			return marker, true
 		}
 	}
 
-	return idx, found
+	return inTextMarker{}, false
 }
 
 // skipSecretValue drops the secret value at the start of rest, up to the
