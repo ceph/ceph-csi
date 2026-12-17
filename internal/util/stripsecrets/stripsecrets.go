@@ -21,27 +21,45 @@ import (
 )
 
 const (
-	keyArg              = "--key="
-	keyFileArg          = "--keyfile="
-	secretArg           = "secret="
-	optionsArgSeparator = ','
-	strippedKey         = "--key=***stripped***"
-	strippedKeyFile     = "--keyfile=***stripped***"
-	strippedSecret      = "secret=***stripped***"
+	keyArg                   = "--key="
+	keyFileArg               = "--keyfile="
+	secretArg                = "secret="
+	dhchapSecretArg          = "--dhchap-secret"
+	dhchapCtrlSecretArg      = "--dhchap-ctrl-secret"
+	optionsArgSeparator      = ','
+	strippedValue            = "***stripped***"
+	strippedKey              = "--key=***stripped***"
+	strippedKeyFile          = "--keyfile=***stripped***"
+	strippedSecret           = "secret=***stripped***"
+	strippedDhchapSecret     = dhchapSecretArg + " " + strippedValue
+	strippedDhchapCtrlSecret = dhchapCtrlSecretArg + " " + strippedValue
 )
 
-// InArgs strips values of either "--key"/"--keyfile" or "secret=".
-// `args` is left unchanged.
+// InArgs strips values of either "--key"/"--keyfile" or "secret=", and the
+// values of the flags that carry their secret in the next argument, such as
+// "--dhchap-secret". `args` is left unchanged.
 // Expects only one occurrence of either "--key"/"--keyfile" or "secret=".
 func InArgs(args []string) []string {
 	out := make([]string, len(args))
 	copy(out, args)
+
+	stripFlagValues(out)
 
 	if !stripKey(out) {
 		stripSecret(out)
 	}
 
 	return out
+}
+
+// stripFlagValues drops the value of every flag that carries its secret in the
+// next argument instead of after an "=", so the flag itself stays readable.
+func stripFlagValues(args []string) {
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == dhchapSecretArg || args[i] == dhchapCtrlSecretArg {
+			args[i+1] = strippedValue
+		}
+	}
 }
 
 func stripKey(out []string) bool {
@@ -99,6 +117,8 @@ var inTextMarkers = []inTextMarker{
 	{arg: keyArg, stripped: strippedKey, valueSeparators: " \t\n\r"},
 	{arg: keyFileArg, stripped: strippedKeyFile, valueSeparators: " \t\n\r"},
 	{arg: secretArg, stripped: strippedSecret, valueSeparators: " \t\n\r,"},
+	{arg: dhchapSecretArg + " ", stripped: strippedDhchapSecret, valueSeparators: " \t\n\r"},
+	{arg: dhchapCtrlSecretArg + " ", stripped: strippedDhchapCtrlSecret, valueSeparators: " \t\n\r"},
 }
 
 // InText strips values of either "--key", "--keyfile" or "secret=" from free
@@ -140,15 +160,4 @@ func inTextMarkerAt(text string) (inTextMarker, bool) {
 	}
 
 	return inTextMarker{}, false
-}
-
-// skipSecretValue drops the secret value at the start of rest, up to the
-// separator that ends it, and returns what follows.
-func skipSecretValue(rest string, marker inTextMarker) string {
-	end := strings.IndexAny(rest, marker.valueSeparators)
-	if end < 0 {
-		return ""
-	}
-
-	return rest[end:]
 }
