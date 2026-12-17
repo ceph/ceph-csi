@@ -111,14 +111,27 @@ type inTextMarker struct {
 	// valueSeparators holds the bytes that end the secret value. A comma only
 	// ends the value of "secret=", where it separates it from the next option.
 	valueSeparators string
+	// whitespaceSeparated marks a flag that carries its value in the next
+	// word, so any run of whitespace after the flag separates the two.
+	whitespaceSeparated bool
 }
 
 var inTextMarkers = []inTextMarker{
 	{arg: keyArg, stripped: strippedKey, valueSeparators: " \t\n\r"},
 	{arg: keyFileArg, stripped: strippedKeyFile, valueSeparators: " \t\n\r"},
 	{arg: secretArg, stripped: strippedSecret, valueSeparators: " \t\n\r,"},
-	{arg: dhchapSecretArg + " ", stripped: strippedDhchapSecret, valueSeparators: " \t\n\r"},
-	{arg: dhchapCtrlSecretArg + " ", stripped: strippedDhchapCtrlSecret, valueSeparators: " \t\n\r"},
+	{
+		arg:                 dhchapSecretArg,
+		stripped:            strippedDhchapSecret,
+		valueSeparators:     " \t\n\r",
+		whitespaceSeparated: true,
+	},
+	{
+		arg:                 dhchapCtrlSecretArg,
+		stripped:            strippedDhchapCtrlSecret,
+		valueSeparators:     " \t\n\r",
+		whitespaceSeparated: true,
+	},
 }
 
 // InText strips values of either "--key", "--keyfile" or "secret=" from free
@@ -139,13 +152,21 @@ func InText(text string) string {
 			continue
 		}
 
+		start := valueStart(text, i+len(marker.arg), marker)
+		if start < 0 {
+			// The flag is not followed by a value here, so it is left as it is.
+			out.WriteByte(text[i])
+			i++
+
+			continue
+		}
+
 		out.WriteString(marker.stripped)
-		rest := text[i+len(marker.arg):]
-		end := strings.IndexAny(rest, marker.valueSeparators)
+		end := strings.IndexAny(text[start:], marker.valueSeparators)
 		if end < 0 {
 			return out.String()
 		}
-		i += len(marker.arg) + end
+		i = start + end
 	}
 
 	return out.String()
@@ -160,4 +181,27 @@ func inTextMarkerAt(text string) (inTextMarker, bool) {
 	}
 
 	return inTextMarker{}, false
+}
+
+// valueStart returns the index of the first byte of the value that follows the
+// marker matched at the end of text[:at]. A flag that carries its value in the
+// next word is followed by a run of whitespace, which belongs to the value and
+// is skipped. It returns -1 when the text holds no value for the marker.
+func valueStart(text string, at int, marker inTextMarker) int {
+	if !marker.whitespaceSeparated {
+		return at
+	}
+	if at == len(text) || !isValueSeparator(text[at], marker.valueSeparators) {
+		return -1
+	}
+	for at < len(text) && isValueSeparator(text[at], marker.valueSeparators) {
+		at++
+	}
+
+	return at
+}
+
+// isValueSeparator reports whether b ends a secret value for the separators.
+func isValueSeparator(b byte, separators string) bool {
+	return strings.IndexByte(separators, b) >= 0
 }
