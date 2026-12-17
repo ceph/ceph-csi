@@ -31,6 +31,7 @@ import (
 	"github.com/ceph/ceph-csi/internal/util"
 	"github.com/ceph/ceph-csi/internal/util/kmod"
 	"github.com/ceph/ceph-csi/internal/util/log"
+	"github.com/ceph/ceph-csi/internal/util/stripsecrets"
 )
 
 const (
@@ -217,7 +218,7 @@ func (ni *nvmeInitiator) ConnectSubsystem(ctx context.Context, req *ConnectReque
 			args = append(args, "--dhchap-ctrl-secret", req.SubsystemDhchapKey)
 		}
 		stdout, stderr, err := util.ExecCommandWithTimeout(ctx, connectTimeout, "nvme", args...)
-		log.DebugLog(ctx, "nvme connect %v: stdout=%q stderr=%q err=%v", args, stdout, stderr, err)
+		log.DebugLog(ctx, "nvme connect %v: stdout=%q stderr=%q err=%v", stripsecrets.InArgs(args), stdout, stderr, err)
 		if err != nil {
 			// "already connected" means someone else beat us to it — that is fine.
 			if strings.Contains(stderr, "already connected") {
