@@ -77,7 +77,7 @@ func parseMigrationVolID(vh string) (*migrationVolID, error) {
 
 // deleteMigratedVolume get rbd volume details from the migration volID
 // and delete the volume from the cluster, return err if there was an error on the process.
-func deleteMigratedVolume(ctx context.Context, parsedMigHandle *migrationVolID, cr *util.Credentials) error {
+func deleteMigratedVolume(ctx context.Context, parsedMigHandle *migrationVolID, cr util.Credentials) error {
 	rv, err := genVolFromMigVolID(ctx, parsedMigHandle, cr)
 	if err != nil {
 		return err
@@ -92,7 +92,7 @@ func deleteMigratedVolume(ctx context.Context, parsedMigHandle *migrationVolID, 
 }
 
 // genVolFromMigVolID populate rbdVol struct from the migration volID.
-func genVolFromMigVolID(ctx context.Context, migVolID *migrationVolID, cr *util.Credentials) (*rbdVolume, error) {
+func genVolFromMigVolID(ctx context.Context, migVolID *migrationVolID, cr util.Credentials) (*rbdVolume, error) {
 	var err error
 	rv := &rbdVolume{}
 

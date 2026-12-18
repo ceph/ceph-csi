@@ -28,15 +28,71 @@ import (
 	ra "github.com/ceph/go-ceph/rbd/admin"
 )
 
-type ClusterConnection struct {
+// ClusterAdmins provides the go-ceph admin interfaces of a connected Ceph cluster.
+type ClusterAdmins interface {
+	// GetFSAdmin returns FSAdmin to administrate CephFS volumes.
+	GetFSAdmin() (*ca.FSAdmin, error)
+
+	// GetOSDAdmin returns an osd Admin to administrate OSDs (e.g. blocklisting).
+	GetOSDAdmin() (*osd.Admin, error)
+
+	// GetRBDAdmin get RBDAdmin to administrate rbd volumes.
+	GetRBDAdmin() (*ra.RBDAdmin, error)
+
+	// GetTaskAdmin returns TaskAdmin to add tasks on rbd images.
+	GetTaskAdmin() (*ra.TaskAdmin, error)
+
+	// GetNFSAdmin returns an Admin type that can be used to interact with the
+	// NFS-cluster that is managed by Ceph.
+	GetNFSAdmin() (*nfs.Admin, error)
+}
+
+// ClusterConnection represents a connection to a Ceph cluster.
+type ClusterConnection interface {
+	ClusterAdmins
+
+	// Connect connects to the Ceph cluster, it is a no-op when already connected.
+	Connect(monitors string, cr Credentials) error
+
+	// Destroy returns the connection to the pool.
+	Destroy()
+
+	// Copy creates a copy of the ClusterConnection. This is needed when an
+	// other object needs to use the existing connection. It is required to
+	// call Destroy() once the (copied) connection is not used anymore.
+	// Returns nil when not connected.
+	Copy() ClusterConnection
+
+	// Creds returns the Credentials that were used to connect.
+	//
+	// Deprecated: temporary reference for credentials, it will be removed
+	// when go-ceph is used for all operations.
+	Creds() Credentials
+
+	GetIoctx(pool string) (*rados.IOContext, error)
+	GetFSID() (string, error)
+
+	// GetAddrs returns the addresses of the RADOS session, suitable for
+	// blocklisting.
+	GetAddrs() (string, error)
+}
+
+// clusterConnection is the ClusterConnection implementation based on a pooled
+// rados connection.
+type clusterConnection struct {
 	// connection
 	conn *rados.Conn
 
 	// FIXME: temporary reference for credentials. Remove this when go-ceph
 	// is used for operations.
-	Creds *Credentials
+	creds Credentials
 
 	discardOnZeroedWriteSameDisabled bool
+}
+
+// NewClusterConnection returns a new, not yet connected, ClusterConnection.
+func NewClusterConnection() ClusterConnection {
+	return &clusterConnection{}
 }
 
 var (
@@ -53,9 +109,9 @@ var (
 )
 
 // rbdVol.Connect() connects to the Ceph cluster and sets rbdVol.conn for further usage.
-func (cc *ClusterConnection) Connect(monitors string, cr *Credentials) error {
+func (cc *clusterConnection) Connect(monitors string, cr Credentials) error {
 	if cc.conn == nil {
-		conn, err := connPool.Get(monitors, cr.ID, cr.KeyFile)
+		conn, err := connPool.Get(monitors, cr.ID(), cr.KeyFile())
 		if err != nil {
 			return fmt.Errorf("failed to get connection: %w", err)
 		}
@@ -63,13 +119,13 @@ func (cc *ClusterConnection) Connect(monitors string, cr *Credentials) error {
 		cc.conn = conn
 
 		// FIXME: remove .Creds from ClusterConnection
-		cc.Creds = cr
+		cc.creds = cr
 	}
 
 	return nil
 }
 
-func (cc *ClusterConnection) Destroy() {
+func (cc *clusterConnection) Destroy() {
 	if cc.conn != nil {
 		connPool.Put(cc.conn)
 	}
@@ -79,20 +135,28 @@ func (cc *ClusterConnection) Destroy() {
 // object needs to use the existing connection.
 // It is required to call Destroy() once the (copied) connection is not used
 // anymore.
-func (cc *ClusterConnection) Copy() *ClusterConnection {
+func (cc *clusterConnection) Copy() ClusterConnection {
 	if cc.conn == nil {
 		return nil
 	}
 
-	c := ClusterConnection{}
+	c := clusterConnection{}
 	c.discardOnZeroedWriteSameDisabled = cc.discardOnZeroedWriteSameDisabled
 	c.conn = connPool.Copy(cc.conn)
-	c.Creds = cc.Creds
+	c.creds = cc.creds
 
 	return &c
 }
 
-func (cc *ClusterConnection) GetIoctx(pool string) (*rados.IOContext, error) {
+// Creds returns the Credentials that were used to connect.
+//
+// Deprecated: temporary reference for credentials, it will be removed
+// when go-ceph is used for all operations.
+func (cc *clusterConnection) Creds() Credentials {
+	return cc.creds
+}
+
+func (cc *clusterConnection) GetIoctx(pool string) (*rados.IOContext, error) {
 	if cc.conn == nil {
 		return nil, errors.New("cluster is not connected yet")
 	}
@@ -112,7 +176,7 @@ func (cc *ClusterConnection) GetIoctx(pool string) (*rados.IOContext, error) {
 	return ioctx, nil
 }
 
-func (cc *ClusterConnection) GetFSAdmin() (*ca.FSAdmin, error) {
+func (cc *clusterConnection) GetFSAdmin() (*ca.FSAdmin, error) {
 	if cc.conn == nil {
 		return nil, errors.New("cluster is not connected yet")
 	}
@@ -120,7 +184,7 @@ func (cc *ClusterConnection) GetFSAdmin() (*ca.FSAdmin, error) {
 	return ca.NewFromConn(cc.conn), nil
 }
 
-func (cc *ClusterConnection) GetOSDAdmin() (*osd.Admin, error) {
+func (cc *clusterConnection) GetOSDAdmin() (*osd.Admin, error) {
 	if cc.conn == nil {
 		return nil, errors.New("cluster is not connected yet")
 	}
@@ -128,7 +192,7 @@ func (cc *ClusterConnection) GetOSDAdmin() (*osd.Admin, error) {
 	return osd.NewFromConn(cc.conn), nil
 }
 
-func (cc *ClusterConnection) GetFSID() (string, error) {
+func (cc *clusterConnection) GetFSID() (string, error) {
 	if cc.conn == nil {
 		return "", errors.New("cluster is not connected yet")
 	}
@@ -137,7 +201,7 @@ func (cc *ClusterConnection) GetFSID() (string, error) {
 }
 
 // GetRBDAdmin get RBDAdmin to administrate rbd volumes.
-func (cc *ClusterConnection) GetRBDAdmin() (*ra.RBDAdmin, error) {
+func (cc *clusterConnection) GetRBDAdmin() (*ra.RBDAdmin, error) {
 	if cc.conn == nil {
 		return nil, errors.New("cluster is not connected yet")
 	}
@@ -146,7 +210,7 @@ func (cc *ClusterConnection) GetRBDAdmin() (*ra.RBDAdmin, error) {
 }
 
 // GetTaskAdmin returns TaskAdmin to add tasks on rbd images.
-func (cc *ClusterConnection) GetTaskAdmin() (*ra.TaskAdmin, error) {
+func (cc *clusterConnection) GetTaskAdmin() (*ra.TaskAdmin, error) {
 	rbdAdmin, err := cc.GetRBDAdmin()
 	if err != nil {
 		return nil, err
@@ -157,7 +221,7 @@ func (cc *ClusterConnection) GetTaskAdmin() (*ra.TaskAdmin, error) {
 
 // GetNFSAdmin returns an Admin type that can be used to interact with the
 // NFS-cluster that is managed by Ceph.
-func (cc *ClusterConnection) GetNFSAdmin() (*nfs.Admin, error) {
+func (cc *clusterConnection) GetNFSAdmin() (*nfs.Admin, error) {
 	if cc.conn == nil {
 		return nil, errors.New("cluster is not connected yet")
 	}
@@ -202,7 +266,7 @@ func CleanupConnections() bool {
 
 // GetAddrs returns the addresses of the RADOS session,
 // suitable for blocklisting.
-func (cc *ClusterConnection) GetAddrs() (string, error) {
+func (cc *clusterConnection) GetAddrs() (string, error) {
 	if cc.conn == nil {
 		return "", errors.New("cluster is not connected yet")
 	}

@@ -53,7 +53,7 @@ func GetVolumeGroupSnapshot(
 	ctx context.Context,
 	id string,
 	csiDriver string,
-	creds *util.Credentials,
+	creds util.Credentials,
 	snapshotResolver types.SnapshotResolver,
 ) (types.VolumeGroupSnapshot, error) {
 	cleanVGS := true
@@ -124,7 +124,7 @@ func NewVolumeGroupSnapshot(
 	ctx context.Context,
 	id string,
 	csiDriver string,
-	creds *util.Credentials,
+	creds util.Credentials,
 	snapshots []types.Snapshot,
 ) (types.VolumeGroupSnapshot, error) {
 	cleanupVGS := true

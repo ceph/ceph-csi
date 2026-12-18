@@ -264,7 +264,7 @@ func (rs *ReplicationServer) EnableVolumeReplication(ctx context.Context,
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	err = validateSchedulingDetails(ctx, req.GetParameters())
 	if err != nil {
@@ -341,7 +341,7 @@ func (rs *ReplicationServer) DisableVolumeReplication(ctx context.Context,
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	if acquired := rs.VolumeLocks.TryAcquire(volumeID); !acquired {
 		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, volumeID)
@@ -411,7 +411,7 @@ func (rs *ReplicationServer) PromoteVolume(ctx context.Context,
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	if acquired := rs.VolumeLocks.TryAcquire(volumeID); !acquired {
 		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, volumeID)
@@ -500,7 +500,7 @@ func (rs *ReplicationServer) DemoteVolume(ctx context.Context,
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	if acquired := rs.VolumeLocks.TryAcquire(volumeID); !acquired {
 		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, volumeID)
@@ -619,7 +619,7 @@ func (rs *ReplicationServer) ResyncVolume(ctx context.Context,
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	if acquired := rs.VolumeLocks.TryAcquire(volumeID); !acquired {
 		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, volumeID)
@@ -848,7 +848,7 @@ func (rs *ReplicationServer) GetVolumeReplicationInfo(ctx context.Context,
 
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	if acquired := rs.VolumeLocks.TryAcquire(volumeID); !acquired {
 		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, volumeID)

@@ -129,7 +129,7 @@ func (vgc *VolumeGroupJournalConfig) SetNamespace(ns string) {
 func (vgc *VolumeGroupJournalConfig) Connect(
 	monitors,
 	namespace string,
-	cr *util.Credentials,
+	cr util.Credentials,
 ) (VolumeGroupJournal, error) {
 	vgjc := &volumeGroupJournalConnection{}
 	vgjc.config = &VolumeGroupJournalConfig{

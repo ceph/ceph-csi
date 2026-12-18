@@ -38,11 +38,11 @@ type FileSystem interface {
 
 // fileSystem is the implementation of FileSystem interface.
 type fileSystem struct {
-	conn *util.ClusterConnection
+	conn util.ClusterConnection
 }
 
 // NewFileSystem returns a new instance of fileSystem.
-func NewFileSystem(conn *util.ClusterConnection) FileSystem {
+func NewFileSystem(conn util.ClusterConnection) FileSystem {
 	return &fileSystem{
 		conn: conn,
 	}
