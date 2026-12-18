@@ -32,6 +32,9 @@
 
 ## Features
 
+1. When formatting an RBD volume fails, `NodeStageVolume` now returns the
+   `mkfs` command's output so that kubelet can report the cause in Pod events.
+
 1. Added an optional `TLS_MIN_VERSION` setting to the `kmip` KMS provider,
    which sets the minimum TLS version the provider may use. That minimum was
    previously hardcoded to TLS 1.2, and TLS 1.3 was used whenever the KMIP

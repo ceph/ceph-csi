@@ -1162,11 +1162,12 @@ func (ns *NodeServer) mountVolumeToStagePath(
 
 		// add device as last argument
 		args = append(args, devicePath)
-		cmdOut, cmdErr := diskMounter.Exec.Command(mkfs, args...).CombinedOutput()
-		if cmdErr != nil {
-			log.ErrorLog(ctx, "failed to run mkfs.%s (%v) error: %v, output: %v", fsType, args, cmdErr, string(cmdOut))
+		cmdOut, err := diskMounter.Exec.Command(mkfs, args...).CombinedOutput()
+		if err != nil {
+			err = mkfsError(mkfs, cmdOut, err)
+			log.ErrorLog(ctx, "%v, args: %v", err, args)
 
-			return cmdErr
+			return err
 		}
 	}
 
