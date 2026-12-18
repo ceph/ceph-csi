@@ -2,6 +2,10 @@
 
 ## Breaking changes
 
+- CephFS encrypted staging now locks only in the configured RADOS namespace.
+  The transitional default-namespace lock used for upgrades from before v3.18
+  has been removed.
+
 - Journal metadata now uses sharded `csiDirectory` objects for new CSI name
   mappings. This is a forward-only upgrade for journal metadata: newer
   ceph-csi versions can read legacy `csiDirectory` entries, but older versions
