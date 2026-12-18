@@ -218,3 +218,48 @@ func TestIsShallowVolumeSupported(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractSnapshotRelativePath(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		absPath string
+		want    string
+		wantErr bool
+	}{
+		{
+			// For a parent in the snapshot-retained state, Ceph reports no
+			// root path, but getpath returns the same path as for a live
+			// parent. The extraction does not use the parent root path
+			name:    "snapshot-retained parent",
+			absPath: "/volumes/csi/csi-vol-uuid/.snap/csi-snap-uuid/data-uuid",
+			want:    ".snap/csi-snap-uuid/data-uuid",
+			wantErr: false,
+		},
+		{
+			name:    "group name ending in .snap",
+			absPath: "/volumes/csi.snap/csi-vol-uuid/.snap/csi-snap-uuid/data-uuid",
+			want:    ".snap/csi-snap-uuid/data-uuid",
+			wantErr: false,
+		},
+		{
+			name:    "no .snap in the path",
+			absPath: "/volumes/csi/csi-vol-uuid/data-uuid",
+			want:    "",
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := extractSnapshotRelativePath(tt.absPath)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("extractSnapshotRelativePath() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("extractSnapshotRelativePath() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
