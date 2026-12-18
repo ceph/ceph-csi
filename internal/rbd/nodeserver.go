@@ -35,13 +35,13 @@ import (
 	utilexec "k8s.io/utils/exec"
 
 	csicommon "github.com/ceph/ceph-csi/internal/csi-common"
+	"github.com/ceph/ceph-csi/internal/filesystems"
 	hc "github.com/ceph/ceph-csi/internal/health-checker"
 	rbderrors "github.com/ceph/ceph-csi/internal/rbd/errors"
 	"github.com/ceph/ceph-csi/internal/util"
 	"github.com/ceph/ceph-csi/internal/util/file"
 	"github.com/ceph/ceph-csi/internal/util/fscrypt"
 	"github.com/ceph/ceph-csi/internal/util/k8s"
-	"github.com/ceph/ceph-csi/internal/util/kmod"
 	"github.com/ceph/ceph-csi/internal/util/log"
 	"github.com/ceph/ceph-csi/pkg/util/kernel"
 )
@@ -1144,9 +1144,7 @@ func (ns *NodeServer) mountVolumeToStagePath(
 			if fileEncryption {
 				args = append(args, "-Oencrypt")
 			}
-			// When ext4 is built as a module, its features appear in sysfs only after it loads.
-			// Pass modprobe so the casefold check can load ext4 on demand before formatting.
-			err = checkExt4Casefold(ctx, args, os.DirFS("/sys/fs"), kmod.Modprobe)
+			err = filesystems.CheckExt4Casefold(ctx, args)
 			if err != nil {
 				return err
 			}
@@ -1165,7 +1163,7 @@ func (ns *NodeServer) mountVolumeToStagePath(
 		args = append(args, devicePath)
 		cmdOut, err := diskMounter.Exec.Command(mkfs, args...).CombinedOutput()
 		if err != nil {
-			err = mkfsError(mkfs, cmdOut, err)
+			err = filesystems.MkfsError(mkfs, cmdOut, err)
 			log.ErrorLog(ctx, "%v, args: %v", err, args)
 
 			return err

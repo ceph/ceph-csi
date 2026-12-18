@@ -14,11 +14,10 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package rbd
+package filesystems
 
 import (
 	"context"
-	"errors"
 	"io/fs"
 	"strings"
 	"testing"
@@ -26,24 +25,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
-
-func TestMkfsError(t *testing.T) {
-	t.Parallel()
-
-	cause := errors.New("exit status 1")
-	err := mkfsError("mkfs.xfs", []byte("mkfs.xfs: invalid option -- 'O'\nUsage: mkfs.xfs ...\n"), cause)
-	require.ErrorIs(t, err, cause)
-	require.EqualError(t, err, "failed to run mkfs.xfs: exit status 1, output: mkfs.xfs: invalid option -- 'O'\n"+
-		"Usage: mkfs.xfs ...")
-
-	err = mkfsError("mkfs.ext4", []byte(" \n"), cause)
-	require.EqualError(t, err, "failed to run mkfs.ext4: exit status 1")
-	require.ErrorIs(t, err, cause)
-
-	err = mkfsError("mkfs", nil, fs.ErrNotExist)
-	require.EqualError(t, err, "failed to run mkfs: "+fs.ErrNotExist.Error())
-	require.ErrorIs(t, err, fs.ErrNotExist)
-}
 
 func TestExt4CasefoldFeature(t *testing.T) {
 	t.Parallel()
@@ -109,6 +90,7 @@ func TestCheckExt4Casefold(t *testing.T) {
 	}
 
 	// No sysfs access is needed for ordinary volumes or a disabled feature.
+	require.NoError(t, CheckExt4Casefold(ctx, []string{"-m0", "-Enodiscard"}))
 	require.NoError(t, checkExt4Casefold(ctx, []string{"-Oencrypt"}, nil, noLoad))
 	require.NoError(t, checkExt4Casefold(ctx, []string{"-O", "^casefold"}, nil, noLoad))
 

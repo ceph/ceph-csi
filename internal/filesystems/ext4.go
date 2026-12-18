@@ -14,25 +14,18 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package rbd
+package filesystems
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"strings"
+
+	"github.com/ceph/ceph-csi/internal/util/kmod"
 )
-
-// mkfsError includes the formatter's diagnostics in the error returned to kubelet.
-func mkfsError(mkfs string, cmdOut []byte, err error) error {
-	output := strings.TrimSpace(string(cmdOut))
-	if output == "" {
-		return fmt.Errorf("failed to run %s: %w", mkfs, err)
-	}
-
-	return fmt.Errorf("failed to run %s: %w, output: %s", mkfs, err, output)
-}
 
 type ext4Features struct {
 	casefold bool
@@ -109,7 +102,14 @@ func ext4CasefoldFeature(args []string) string {
 	return "casefold"
 }
 
-// checkExt4Casefold checks the requested ext4 feature in sysfs before formatting.
+// CheckExt4Casefold verifies kernel support when the mkfs.ext4 arguments
+// request casefold, including casefold with file encryption.
+func CheckExt4Casefold(ctx context.Context, args []string) error {
+	// When ext4 is built as a module, its features appear in sysfs only after it loads.
+	// Pass modprobe so the casefold check can load ext4 on demand before formatting.
+	return checkExt4Casefold(ctx, args, os.DirFS("/sys/fs"), kmod.Modprobe)
+}
+
 func checkExt4Casefold(
 	ctx context.Context,
 	args []string,
@@ -122,7 +122,6 @@ func checkExt4Casefold(
 	}
 
 	if _, err := fs.Stat(sysfs, "ext4"); errors.Is(err, fs.ErrNotExist) {
-		// Load ext4 so sysfs can report casefold support before the first ext4 mount.
 		if err = modprobe(ctx, "ext4"); err != nil {
 			return fmt.Errorf("failed to load ext4 to check casefold support: %w", err)
 		}
