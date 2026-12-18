@@ -16,9 +16,14 @@ limitations under the License.
 package rbd
 
 import (
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/container-storage-interface/spec/lib/go/csi"
+
+	rbderrors "github.com/ceph/ceph-csi/internal/rbd/errors"
+	"github.com/ceph/ceph-csi/internal/util"
 )
 
 func Test_validateMetadataAllocatedReq(t *testing.T) {
@@ -266,6 +271,74 @@ func Test_normalizeMaxResults(t *testing.T) {
 			got := normalizeMaxResults(ctx, tt.requestedMaxResults)
 			if got != tt.want {
 				t.Errorf("normalizeMaxResults() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// Test_snapshotNotFound verifies that errors signaling a missing snapshot
+// image or a missing journal/omap entry are detected as not-found, so that
+// the SMS RPCs respond with codes.NotFound instead of codes.Internal. A pool
+// lookup failure is deliberately left out of that set, see the dedicated case
+// below.
+func Test_snapshotNotFound(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "plain ErrImageNotFound",
+			err:  rbderrors.ErrImageNotFound,
+			want: true,
+		},
+		{
+			name: "plain ErrKeyNotFound",
+			err:  util.ErrKeyNotFound,
+			want: true,
+		},
+		{
+			name: "wrapped ErrKeyNotFound as returned by the journal",
+			err:  fmt.Errorf("failed to get snapshot from id %q: %w", "snap-id", util.ErrKeyNotFound),
+			want: true,
+		},
+		{
+			name: "double wrapped ErrObjectNotFound and ErrKeyNotFound",
+			err:  fmt.Errorf("%w: %w: %w", util.ErrObjectNotFound, util.ErrKeyNotFound, errors.New("got err")),
+			want: true,
+		},
+		{
+			name: "wrapped ErrImageNotFound",
+			err:  fmt.Errorf("snapshot %s not found: %w", "snap-id", rbderrors.ErrImageNotFound),
+			want: true,
+		},
+		{
+			// genSnapFromSnapID() can wrap util.ErrPoolNotFound after it has
+			// already loaded the snapshot attributes, when the journal pool
+			// stored in JournalPoolID cannot be resolved. The snapshot may
+			// still exist then, so it must not be reported as not-found.
+			name: "ErrPoolNotFound from the journal pool lookup",
+			err:  fmt.Errorf("pool not found for %s: %w", "snap-id", util.ErrPoolNotFound),
+			want: false,
+		},
+		{
+			name: "unrelated error",
+			err:  errors.New("some other failure"),
+			want: false,
+		},
+		{
+			name: "nil error",
+			err:  nil,
+			want: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := snapshotNotFound(tt.err); got != tt.want {
+				t.Errorf("snapshotNotFound(%v) = %v, want %v", tt.err, got, tt.want)
 			}
 		})
 	}
