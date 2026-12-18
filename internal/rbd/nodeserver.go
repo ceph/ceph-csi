@@ -35,6 +35,7 @@ import (
 	utilexec "k8s.io/utils/exec"
 
 	csicommon "github.com/ceph/ceph-csi/internal/csi-common"
+	"github.com/ceph/ceph-csi/internal/filesystems"
 	hc "github.com/ceph/ceph-csi/internal/health-checker"
 	rbderrors "github.com/ceph/ceph-csi/internal/rbd/errors"
 	"github.com/ceph/ceph-csi/internal/util"
@@ -1131,15 +1132,9 @@ func (ns *NodeServer) mountVolumeToStagePath(
 	readOnly := csicommon.IsReaderOnly([]*csi.VolumeCapability{req.GetVolumeCapability()})
 
 	if existingFormat == "" && !staticVol && !readOnly && !isBlock {
-		args := ns.getMkfsArgs(fsType)
-
-		// if the VolumeContext contains "mkfsOptions", use those as args instead
-		volumeCtx := req.GetVolumeContext()
-		if volumeCtx != nil {
-			mkfsOptions := volumeCtx["mkfsOptions"]
-			if mkfsOptions != "" {
-				args = strings.Split(mkfsOptions, " ")
-			}
+		args := strings.Fields(req.GetVolumeContext()["mkfsOptions"])
+		if len(args) == 0 {
+			args = ns.getMkfsArgs(fsType)
 		}
 
 		// add extra arguments depending on the filesystem
@@ -1148,6 +1143,10 @@ func (ns *NodeServer) mountVolumeToStagePath(
 		case "ext4":
 			if fileEncryption {
 				args = append(args, "-Oencrypt")
+			}
+			err = filesystems.CheckExt4Casefold(ctx, args)
+			if err != nil {
+				return err
 			}
 		case xfsFilesystem:
 			// always disable reflink
@@ -1162,11 +1161,12 @@ func (ns *NodeServer) mountVolumeToStagePath(
 
 		// add device as last argument
 		args = append(args, devicePath)
-		cmdOut, cmdErr := diskMounter.Exec.Command(mkfs, args...).CombinedOutput()
-		if cmdErr != nil {
-			log.ErrorLog(ctx, "failed to run mkfs.%s (%v) error: %v, output: %v", fsType, args, cmdErr, string(cmdOut))
+		cmdOut, err := diskMounter.Exec.Command(mkfs, args...).CombinedOutput()
+		if err != nil {
+			err = filesystems.MkfsError(mkfs, cmdOut, err)
+			log.ErrorLog(ctx, "%v, args: %v", err, args)
 
-			return cmdErr
+			return err
 		}
 	}
 

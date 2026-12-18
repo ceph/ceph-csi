@@ -266,6 +266,44 @@ ConfigMap will supersede  those provided via command line argument
 >Note: Label values will have all its dots `"."` normalized with dashes `"-"`
 in order for it to work with ceph CRUSH map.
 
+## Ext4 casefold
+
+To allow case-insensitive directory lookups on new RBD volumes, include
+`-O casefold` in the StorageClass parameter `mkfsOptions`.
+
+```yaml
+parameters:
+  csi.storage.k8s.io/fstype: ext4
+  mkfsOptions: "-m0 -Enodiscard,lazy_itable_init=1,lazy_journal_init=1 -O casefold"
+```
+
+`mkfsOptions` replaces the driver's default formatting options. Keep all
+extended options in a single comma-separated `-E` list as shown above.
+An explicit `encoding=` option also triggers the casefold check. Existing
+filesystems, including those restored from snapshots, retain their original
+features.
+
+The node plugin needs a version of `mkfs.ext4` that supports casefold. Every
+node that may mount the volume must support ext4 casefold (`CONFIG_UNICODE`).
+If `CONFIG_UNICODE=m`, ensure that `utf8data` is available on each node.
+The node plugin does not check or load this module.
+
+Before formatting, the node plugin tries to load ext4 with `modprobe` only
+if `/sys/fs/ext4` is missing. It checks `/sys/fs/ext4/features/casefold` or,
+for file encryption with fscrypt, `/sys/fs/ext4/features/encrypted_casefold`.
+Formatting proceeds only if the required feature reports `supported`.
+
+After mounting the volume, enable case-insensitive lookups on an **empty**
+directory. This example uses a volume mounted at `/mnt`.
+
+```sh
+mkdir /mnt/data
+chattr +F /mnt/data
+```
+
+See the [ext4 documentation](https://docs.kernel.org/admin-guide/ext4.html)
+for details on per-directory case-insensitive lookups.
+
 ## Encryption for RBD volumes
 
 Volumes provisioned with Ceph RBD do not have encryption by default. It is
