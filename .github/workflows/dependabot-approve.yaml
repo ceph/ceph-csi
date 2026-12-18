@@ -1,0 +1,70 @@
+---
+name: Approve Dependabot pull request
+
+# yamllint disable-line rule:truthy
+on:
+  pull_request_target:
+    branches:
+      - devel
+      - "release-v*"
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  approve-dependabot:
+    if: >
+      github.repository == 'ceph/ceph-csi' &&
+      github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Approve pull request
+        # yamllint disable-line rule:line-length
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        with:
+          github-token: ${{ secrets.CEPH_CSI_BOT_TOKEN }}
+          script: |
+            const pullNumber = context.payload.pull_request.number
+            const headSha = context.payload.pull_request.head.sha
+
+            const reviews = await github.paginate(
+              github.rest.pulls.listReviews,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: pullNumber
+              }
+            )
+
+            const alreadyApproved = reviews.some(
+              (r) =>
+                r.user.login === 'ceph-csi-bot' &&
+                r.state === 'APPROVED' &&
+                r.commit_id === headSha
+            )
+
+            if (alreadyApproved) {
+              core.info(
+                `PR #${pullNumber} is already approved by ` +
+                `ceph-csi-bot for commit ${headSha}`
+              )
+
+              return
+            }
+
+            await github.rest.pulls.createReview({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pullNumber,
+              event: 'APPROVE'
+            })
+            core.info(`Approved Dependabot PR #${pullNumber}`)
