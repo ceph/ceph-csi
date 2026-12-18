@@ -12,19 +12,18 @@ import (
 
 // writeOpExecStep - exec step in write operation.
 type writeOpExecStep struct {
+	withoutFree
+
 	inBuffPtr *C.char
 	inBuffLen C.size_t
-
-	// written by librados after Exec returns, so not Go memory
-	cPrval *C.int
+	prval     C.int
 }
 
 // newWriteOpExecStep - init new *writeOpExecStep.
 func newWriteOpExecStep(in []byte) *writeOpExecStep {
 	es := &writeOpExecStep{
-		cPrval: (*C.int)(C.malloc(C.sizeof_int)),
+		prval: 0,
 	}
-	*es.cPrval = 0
 	if len(in) > 0 {
 		es.inBuffPtr = (*C.char)(unsafe.Pointer(&in[0]))
 		es.inBuffLen = C.size_t(len(in))
@@ -33,14 +32,9 @@ func newWriteOpExecStep(in []byte) *writeOpExecStep {
 	return es
 }
 
-func (es *writeOpExecStep) free() {
-	C.free(unsafe.Pointer(es.cPrval))
-	es.cPrval = nil
-}
-
 // update - update state operation.
 func (es *writeOpExecStep) update() error {
-	return getErrorIfNegative(*es.cPrval)
+	return getError(es.prval)
 }
 
 // Exec executes an OSD class method on an object.
@@ -69,6 +63,6 @@ func (w *WriteOp) Exec(clsName, method string, in []byte) {
 		cMethod,
 		es.inBuffPtr,
 		es.inBuffLen,
-		es.cPrval,
+		&es.prval,
 	)
 }
