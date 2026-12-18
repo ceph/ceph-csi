@@ -1144,6 +1144,8 @@ func (ns *NodeServer) mountVolumeToStagePath(
 			if fileEncryption {
 				args = append(args, "-Oencrypt")
 			}
+			// When ext4 is built as a module, its features appear in sysfs only after it loads.
+			// Pass modprobe so the casefold check can load ext4 on demand before formatting.
 			err = checkExt4Casefold(ctx, args, os.DirFS("/sys/fs"), kmod.Modprobe)
 			if err != nil {
 				return err
