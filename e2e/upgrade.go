@@ -23,6 +23,10 @@ import (
 	"os/exec"
 )
 
+// deployingUpgradeBase is set while the e2e suite deploys templates of an older
+// ceph-csi release for upgrade testing.
+var deployingUpgradeBase bool
+
 // upgradeCSI deploys a desired ceph-csi release version.
 func upgradeCSI(version string) error {
 	tempDir := "/tmp/ceph-csi"
@@ -38,6 +42,7 @@ func upgradeCSI(version string) error {
 	if err != nil {
 		return fmt.Errorf("unable to switch directory : %w", err)
 	}
+	deployingUpgradeBase = true
 
 	return nil
 }

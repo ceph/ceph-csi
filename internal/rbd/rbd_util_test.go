@@ -444,3 +444,16 @@ func Test_shouldRetryVolumeGeneration(t *testing.T) {
 		})
 	}
 }
+
+//nolint:paralleltest // mutates global feature gate state
+func TestFlattenRbdImageForceFlattenDisabledByGate(t *testing.T) {
+	require.NoError(t, util.InitFeatureGates(""))
+	defer func() { require.NoError(t, util.InitFeatureGates("")) }()
+
+	ctx := t.Context()
+	ri := &rbdImage{RbdImageName: "img"}
+	err := ri.flattenRbdImage(ctx, true, 8, 4)
+	require.Error(t, err)
+	require.ErrorIs(t, err, rbderrors.ErrFlattenDisabled)
+	require.ErrorIs(t, err, rbderrors.ErrFailedPrecondition)
+}

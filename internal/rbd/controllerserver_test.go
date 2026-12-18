@@ -19,6 +19,9 @@ package rbd
 import (
 	"testing"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	rbderrors "github.com/ceph/ceph-csi/internal/rbd/errors"
 )
 
@@ -186,5 +189,14 @@ func TestToCSIVolume(t *testing.T) {
 				t.Errorf("ToCSI() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestGetGRPCErrorForCreateVolumeFlattenDisabled(t *testing.T) {
+	t.Parallel()
+
+	err := getGRPCErrorForCreateVolume(rbderrors.ErrFlattenDisabled)
+	if code := status.Code(err); code != codes.FailedPrecondition {
+		t.Fatalf("getGRPCErrorForCreateVolume() code = %v, want %v", code, codes.FailedPrecondition)
 	}
 }
