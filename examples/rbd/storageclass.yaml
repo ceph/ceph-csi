@@ -49,6 +49,12 @@ parameters:
    #
    # mkfsOptions: "-m0 -Ediscard -i1024"
 
+   # For ext4 casefold, all nodes mounting the volume must support it.
+   # Use chattr +F on an empty directory to enable case-insensitive lookups.
+   # mkfsOptions: >-
+   #    -m0 -Enodiscard,lazy_itable_init=1,lazy_journal_init=1
+   #    -O casefold
+
    # (optional) Specifies whether to try other mounters in case if the current
    # mounter fails to mount the rbd image for any reason. True means fallback
    # to next mounter, default is set to false.

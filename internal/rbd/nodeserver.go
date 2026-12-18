@@ -41,6 +41,7 @@ import (
 	"github.com/ceph/ceph-csi/internal/util/file"
 	"github.com/ceph/ceph-csi/internal/util/fscrypt"
 	"github.com/ceph/ceph-csi/internal/util/k8s"
+	"github.com/ceph/ceph-csi/internal/util/kmod"
 	"github.com/ceph/ceph-csi/internal/util/log"
 	"github.com/ceph/ceph-csi/pkg/util/kernel"
 )
@@ -1142,6 +1143,10 @@ func (ns *NodeServer) mountVolumeToStagePath(
 		case "ext4":
 			if fileEncryption {
 				args = append(args, "-Oencrypt")
+			}
+			err = checkExt4Casefold(ctx, args, os.DirFS("/sys/fs"), kmod.Modprobe)
+			if err != nil {
+				return err
 			}
 		case xfsFilesystem:
 			// always disable reflink
