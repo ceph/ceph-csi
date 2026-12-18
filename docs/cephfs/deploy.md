@@ -264,6 +264,15 @@ See [Encrypted Volumes](../encrypted-volumes.md#cephfs-volume-encryption)
 for the full configuration, KMS compatibility matrix, volume layout and
 prerequisites.
 
+A KMIP KMS works when `USE_CRYPTO_RPC` is set to `"false"`, so that
+Ceph-CSI can fetch the key material of the managed symmetric key with
+the KMIP `Get` operation and use it as the fscrypt passphrase.
+`USE_CRYPTO_RPC` defaults to `"true"`, so it has to be set explicitly.
+That one key protects every volume that uses the same KMS
+configuration. Note that rotating or destroying the KMIP key, or
+pointing `UNIQUE_IDENTIFIER` at a different key, makes every existing
+encrypted volume permanently unopenable.
+
 ## CephFS PVC Provisioning
 
 Requires subvolumegroup to be created before provisioning the PVC.
