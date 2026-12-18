@@ -1131,15 +1131,9 @@ func (ns *NodeServer) mountVolumeToStagePath(
 	readOnly := csicommon.IsReaderOnly([]*csi.VolumeCapability{req.GetVolumeCapability()})
 
 	if existingFormat == "" && !staticVol && !readOnly && !isBlock {
-		args := ns.getMkfsArgs(fsType)
-
-		// if the VolumeContext contains "mkfsOptions", use those as args instead
-		volumeCtx := req.GetVolumeContext()
-		if volumeCtx != nil {
-			mkfsOptions := volumeCtx["mkfsOptions"]
-			if mkfsOptions != "" {
-				args = strings.Split(mkfsOptions, " ")
-			}
+		args := strings.Fields(req.GetVolumeContext()["mkfsOptions"])
+		if len(args) == 0 {
+			args = ns.getMkfsArgs(fsType)
 		}
 
 		// add extra arguments depending on the filesystem
