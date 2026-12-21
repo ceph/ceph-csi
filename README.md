@@ -79,7 +79,7 @@ environments.
 
 | Ceph CSI Version | Container Orchestrator Name | Version Tested      |
 | -----------------| --------------------------- | ------------------- |
-| devel (v3.19.0)  | Kubernetes                  | v1.36, v1.37        |
+| devel (v3.19.0)  | Kubernetes                  | v1.36, v1.37, v1.38 |
 | v3.18.2          | Kubernetes                  | v1.34, v1.35, v1.36 |
 | v3.18.1          | Kubernetes                  | v1.34, v1.35, v1.36 |
 | v3.18.0          | Kubernetes                  | v1.34, v1.35, v1.36 |
