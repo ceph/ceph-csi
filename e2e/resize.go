@@ -142,19 +142,18 @@ func resizePVCAndValidateSize(pvcObj any, appPath string, f *framework.Framework
 	if err != nil {
 		return fmt.Errorf("failed to get pvc: %w", err)
 	}
-	if *pvc.Spec.VolumeMode == v1.PersistentVolumeFilesystem {
+
+	switch *pvc.Spec.VolumeMode {
+	case v1.PersistentVolumeFilesystem:
 		err = checkDirSize(app, f, &opt, size)
-		if err != nil {
-			return err
-		}
+	case v1.PersistentVolumeBlock:
+		err = checkDeviceSize(app, f, &opt, size)
 	}
 
-	if *pvc.Spec.VolumeMode == v1.PersistentVolumeBlock {
-		err = checkDeviceSize(app, f, &opt, size)
-		if err != nil {
-			return err
-		}
+	if err != nil {
+		return err
 	}
+
 	// resize PVC
 	err = expandPVCSize(f.ClientSet, resizePvc, expandSize, deployTimeout)
 	if err != nil {
@@ -165,19 +164,18 @@ func resizePVCAndValidateSize(pvcObj any, appPath string, f *framework.Framework
 	if err != nil {
 		return err
 	}
-	if *pvc.Spec.VolumeMode == v1.PersistentVolumeFilesystem {
+
+	switch *pvc.Spec.VolumeMode {
+	case v1.PersistentVolumeFilesystem:
 		err = checkDirSize(app, f, &opt, expandSize)
-		if err != nil {
-			return err
-		}
+	case v1.PersistentVolumeBlock:
+		err = checkDeviceSize(app, f, &opt, expandSize)
 	}
 
-	if *pvc.Spec.VolumeMode == v1.PersistentVolumeBlock {
-		err = checkDeviceSize(app, f, &opt, expandSize)
-		if err != nil {
-			return err
-		}
+	if err != nil {
+		return err
 	}
+
 	err = deletePVCAndApp("", f, resizePvc, app)
 
 	return err
@@ -196,7 +194,8 @@ func checkDeviceSize(app *v1.Pod, f *framework.Framework, opt *metav1.ListOption
 }
 
 func getDirSizeCheckCmd(dirPath string) string {
-	return fmt.Sprintf("df -h|grep %s |awk '{print $2}'", dirPath)
+	// busybox shell, df uses 1024 bytes in a block by default
+	return fmt.Sprintf("df -P | grep %s | awk '{print $2 * 1024}'", dirPath)
 }
 
 func getDeviceSizeCheckCmd(devPath string) string {
@@ -218,7 +217,8 @@ func checkAppMntSize(f *framework.Framework, opt *metav1.ListOptions, size, cmd,
 
 			return false, nil
 		}
-		s := resource.MustParse(strings.TrimSpace(output))
+		output = strings.TrimSpace(output)
+		s := resource.MustParse(output)
 		actualSize, err := helpers.RoundUpToGiB(s)
 		if err != nil {
 			return false, err
@@ -229,7 +229,7 @@ func checkAppMntSize(f *framework.Framework, opt *metav1.ListOptions, size, cmd,
 			return false, err
 		}
 		if actualSize != expectedSize {
-			framework.Logf("expected size %s found %s information", size, output)
+			framework.Logf("expected size %d (raw %s) found %d (output=%s)", expectedSize, size, actualSize, output)
 
 			return false, nil
 		}
