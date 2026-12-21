@@ -11,6 +11,8 @@ package admin
 // Similar To:
 //
 //	ceph fs subvolume pin <vol_name> <sub_name> <pin_type> <pin_setting>
+//
+// Deprecated: Use PinSubVolumeInGroup instead.
 func (fsa *FSAdmin) PinSubVolume(volume, subvolume, pintype, pinsetting string) (string, error) {
 	m := map[string]string{
 		"prefix":      "fs subvolume pin",
