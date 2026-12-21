@@ -78,8 +78,10 @@ queue_rules:
                   - base=devel
                   - "check-success=ci/centos/k8s-e2e-external-storage/1.36"
                   - "check-success=ci/centos/k8s-e2e-external-storage/1.37"
+                  - "check-success=ci/centos/k8s-e2e-external-storage/1.38"
                   - "check-success=ci/centos/mini-e2e/k8s-1.36"
                   - "check-success=ci/centos/mini-e2e/k8s-1.37"
+                  - "check-success=ci/centos/mini-e2e/k8s-1.38"
                   - "check-success=ci/centos/upgrade-tests-cephfs"
                   - "check-success=ci/centos/upgrade-tests-rbd"
               - and:
