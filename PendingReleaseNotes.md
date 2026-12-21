@@ -81,3 +81,7 @@
   removed in a future release. Users should migrate to using host networking for
   CSI plugin pods instead. When this feature is detected, a deprecation warning
   will be logged at the WARNING level.
+- Helm charts and manual YAML deployments are deprecated in v3.19 and will
+  be removed in v3.20. The Ceph-CSI Operator is now the officially
+  supported deployment method for Kubernetes. See `deploy/DEPRECATION.md`
+  for migration guidance.
