@@ -1,5 +1,5 @@
 ARG WORK_DIR="/home/src"
-ARG BASE_IMAGE="golang:1.26"
+ARG BASE_IMAGE="golang:1.27"
 
 FROM ${BASE_IMAGE} AS builder
 
