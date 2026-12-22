@@ -55,6 +55,7 @@ nav:
       - Upgrade: ceph-csi-upgrade.md
       - In-tree Migration: intree-migrate.md
       - Resource Cleanup: resource-cleanup.md
+      - Troubleshooting: troubleshooting.md
       - Releases: releases.md
   - CSI Addons:
       - Disaster Recovery: csi-addons/disaster-recovery.md
