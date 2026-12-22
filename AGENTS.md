@@ -69,7 +69,7 @@ Job definitions live in `jobs/*.yaml` (JJB format) paired with a
 | `jjb-validate` | `jobs/jjb-validate.yaml` | `jjb-validate.groovy` | PRs to `ci/centos`; `/test ci/centos/jjb-validate` |
 | `jjb-deploy` | `jobs/jjb-deploy.yaml` | `jjb-deploy.groovy` | Poll SCM every 5 min on `ci/centos` |
 
-Kubernetes versions covered by matrix jobs: 1.32 – 1.37.
+Kubernetes versions covered by matrix jobs: 1.32 – 1.38.
 Test types for `mini-e2e`: `cephfs`, `nfs`, `nvmeof`, `rbd`.
 Test types for `upgrade-tests`: `cephfs`, `rbd`.
 
