@@ -19,15 +19,23 @@ package cephfs
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/container-storage-interface/spec/lib/go/csi"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	cephcsi "github.com/ceph/ceph-csi/api/deploy/kubernetes"
 	"github.com/ceph/ceph-csi/internal/cephfs/mounter"
 	"github.com/ceph/ceph-csi/internal/cephfs/store"
+	fsutil "github.com/ceph/ceph-csi/internal/cephfs/util"
 	csicommon "github.com/ceph/ceph-csi/internal/csi-common"
+	hc "github.com/ceph/ceph-csi/internal/health-checker"
+	"github.com/ceph/ceph-csi/internal/util"
 )
 
 func Test_setMountOptions(t *testing.T) {
@@ -168,4 +176,57 @@ func Test_setMountOptions(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNodeUnstageVolumeMountinfo(t *testing.T) {
+	t.Parallel()
+
+	if os.Getenv("CEPH_CSI_RUN_ALL_TESTS") == "" {
+		t.Skip("not running test that requires root permissions and a writable /csi/mountinfo")
+	}
+	require.NoError(t, os.MkdirAll("/csi/mountinfo", 0o700))
+
+	ns := &cephfsNodeServer{
+		DefaultNodeServer: csicommon.NewDefaultNodeServer(
+			&csicommon.CSIDriver{}, "cephfs", "", map[string]string{}, map[string]string{},
+		),
+		VolumeLocks:   util.NewIDLocker(),
+		healthChecker: hc.NewHealthCheckManager(),
+	}
+	volID := fsutil.VolumeID(t.Name())
+	stagingPath := filepath.Join(t.TempDir(), "staging")
+	req := &csi.NodeUnstageVolumeRequest{VolumeId: string(volID), StagingTargetPath: stagingPath}
+
+	writeRecord := func() {
+		require.NoError(t, fsutil.WriteNodeStageMountinfo(volID, &fsutil.NodeStageMountinfo{
+			VolumeCapability: &csi.VolumeCapability{},
+		}))
+	}
+	hasRecord := func() bool {
+		record, err := fsutil.GetNodeStageMountinfo(volID)
+		require.NoError(t, err)
+
+		return record != nil
+	}
+
+	// An open file keeps the staging path busy, so the unmount fails.
+	require.NoError(t, os.Mkdir(stagingPath, 0o700))
+	require.NoError(t, ns.Mounter.Mount("tmpfs", stagingPath, "tmpfs", nil))
+	file, err := os.Create(filepath.Join(stagingPath, "busy"))
+	require.NoError(t, err)
+	writeRecord()
+	_, err = ns.NodeUnstageVolume(t.Context(), req)
+	require.Equal(t, codes.Internal, status.Code(err))
+	assert.True(t, hasRecord(), "the volume is still mounted")
+
+	require.NoError(t, file.Close())
+	_, err = ns.NodeUnstageVolume(t.Context(), req)
+	require.NoError(t, err)
+	require.False(t, hasRecord(), "the volume is unmounted")
+
+	writeRecord()
+	require.NoError(t, os.Remove(stagingPath))
+	_, err = ns.NodeUnstageVolume(t.Context(), req)
+	require.NoError(t, err)
+	require.False(t, hasRecord(), "the staging path is gone")
 }
