@@ -910,43 +910,41 @@ func (ns *cephfsNodeServer) NodeUnstageVolume(
 
 	stagingTargetPath := req.GetStagingTargetPath()
 
+	isMnt, err := ns.Mounter.IsMountPoint(stagingTargetPath)
+	if err != nil {
+		log.ErrorLog(ctx, "stat failed: %v", err)
+
+		switch {
+		case os.IsNotExist(err):
+			// targetPath has already been deleted
+			log.DebugLog(ctx, "targetPath: %s has already been deleted", stagingTargetPath)
+		case util.IsCorruptedMountError(err):
+			// Corrupted mounts need to be unmounted properly too,
+			// regardless of the mounter used. Continue as normal.
+			log.DebugLog(ctx,
+				"cephfs: detected corrupted mount in staging target path %s, trying to unmount anyway",
+				stagingTargetPath)
+			isMnt = true
+		default:
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+	}
+	if isMnt {
+		// Unmount the volume
+		if err = mounter.UnmountAll(ctx, stagingTargetPath); err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+
+		log.DebugLog(ctx, "cephfs: successfully unmounted volume %s from %s", req.GetVolumeId(), stagingTargetPath)
+	}
+
+	// The record restores a crashed ceph-fuse mount, so it has to stay until
+	// the staging path is unmounted.
 	if err = fsutil.RemoveNodeStageMountinfo(fsutil.VolumeID(volID)); err != nil {
 		log.ErrorLog(ctx, "cephfs: failed to remove NodeStageMountinfo for volume %s: %v", volID, err)
 
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-
-	isMnt, err := ns.Mounter.IsMountPoint(stagingTargetPath)
-	if err != nil {
-		log.ErrorLog(ctx, "stat failed: %v", err)
-
-		if os.IsNotExist(err) {
-			// targetPath has already been deleted
-			log.DebugLog(ctx, "targetPath: %s has already been deleted", stagingTargetPath)
-
-			return &csi.NodeUnstageVolumeResponse{}, nil
-		}
-
-		if !util.IsCorruptedMountError(err) {
-			return nil, status.Error(codes.Internal, err.Error())
-		}
-
-		// Corrupted mounts need to be unmounted properly too,
-		// regardless of the mounter used. Continue as normal.
-		log.DebugLog(ctx,
-			"cephfs: detected corrupted mount in staging target path %s, trying to unmount anyway",
-			stagingTargetPath)
-		isMnt = true
-	}
-	if !isMnt {
-		return &csi.NodeUnstageVolumeResponse{}, nil
-	}
-	// Unmount the volume
-	if err = mounter.UnmountAll(ctx, stagingTargetPath); err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	log.DebugLog(ctx, "cephfs: successfully unmounted volume %s from %s", req.GetVolumeId(), stagingTargetPath)
 
 	return &csi.NodeUnstageVolumeResponse{}, nil
 }
