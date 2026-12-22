@@ -1,5 +1,5 @@
 ---
-name: Approve Dependabot pull request
+name: Approve bot pull request
 
 # yamllint disable-line rule:truthy
 on:
@@ -21,10 +21,11 @@ permissions:
   pull-requests: write
 
 jobs:
-  approve-dependabot:
+  approve-bot:
     if: >
       github.repository == 'ceph/ceph-csi' &&
-      github.event.pull_request.user.login == 'dependabot[bot]'
+      ( github.event.pull_request.user.login == 'dependabot[bot]' ||
+        github.event.pull_request.user.login == 'mergify[bot]' )
     runs-on: ubuntu-latest
     steps:
       - name: Approve pull request
