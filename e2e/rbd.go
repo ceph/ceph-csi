@@ -2335,7 +2335,7 @@ var _ = Describe("RBD", func() {
 				if err != nil {
 					framework.Logf("command %q failed: stdErr:%s err:%v", cmd, stdErr, err)
 				}
-				readOnlyErr := fmt.Sprintf("cannot create %s: Read-only file system", filePath)
+				readOnlyErr := fmt.Sprintf("create %s: Read-only file system", filePath)
 				if !strings.Contains(stdErr, readOnlyErr) {
 					logAndFail("failed to execute command %s: %v", cmd, stdErr)
 				}
@@ -4409,7 +4409,7 @@ var _ = Describe("RBD", func() {
 					cmd,
 					appClone.Namespace,
 					&opt)
-				readOnlyErr := fmt.Sprintf("cannot create %s: Read-only file system", filePath)
+				readOnlyErr := fmt.Sprintf("create %s: Read-only file system", filePath)
 				if !strings.Contains(stdErr, readOnlyErr) {
 					logAndFail("failed to execute command %s: stdOut=%v stdErr:%v", cmd, stdOut, stdErr)
 				}
@@ -4525,7 +4525,7 @@ var _ = Describe("RBD", func() {
 					cmd,
 					appClone.Namespace,
 					&opt)
-				readOnlyErr := fmt.Sprintf("cannot create %s: Read-only file system", filePath)
+				readOnlyErr := fmt.Sprintf("create %s: Read-only file system", filePath)
 				if !strings.Contains(stdErr, readOnlyErr) {
 					framework.Logf("command %q failed: stdOut:%s stdErr:%s", cmd, stdOut, stdErr)
 				}
@@ -5498,7 +5498,7 @@ var _ = Describe("RBD", func() {
 				cmd,
 				app.Namespace,
 				&opt)
-			readOnlyErr := fmt.Sprintf("cannot create %s: Read-only file system", filePath)
+			readOnlyErr := fmt.Sprintf("create %s: Read-only file system", filePath)
 			if !strings.Contains(stdErr, readOnlyErr) {
 				logAndFail("failed to execute command %s: stdOut:%s stdErr:%v", cmd, stdOut, stdErr)
 			}
