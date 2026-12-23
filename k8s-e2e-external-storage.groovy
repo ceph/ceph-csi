@@ -9,6 +9,8 @@ def git_since = 'devel'
 def skip_e2e = 0
 def doc_change = 0
 def k8s_release = 'latest'
+def test_env = ''
+def any_change = false
 def namespace = 'k8s-e2e-storage-' + UUID.randomUUID().toString().split('-')[-1]
 def ci_registry = 'registry-ceph-csi.apps.ocp.cloud.ci.centos.org'
 def failure = null
@@ -98,6 +100,26 @@ node('cico-workspace') {
 	// if doc_change (return value of inspect-changes.sh --doc-change-only is 0, do not run the other stages
 	if (doc_change == 0 && ref != git_since) {
 		currentBuild.result = 'SUCCESS'
+		return
+	}
+
+	// only test the backends that have changes (all backends when not testing a PR)
+	stage('check backend changes') {
+		for (backend in ['cephfs', 'nfs', 'rbd']) {
+			def changed = true
+			if (ref != git_since) {
+				// inspect-changes.sh returns 1 when no commits touch the backend
+				changed = sh(
+					script: "cd ~/build/ceph-csi && \${OLDPWD}/scripts/inspect-changes.sh --backend=${backend} origin/${git_since}",
+					returnStatus: true) != 1
+			}
+			test_env += "TEST_${backend.toUpperCase()}=${changed} "
+			any_change = any_change || changed
+		}
+	}
+	if (!any_change) {
+		currentBuild.result = 'SUCCESS'
+		currentBuild.description = "Skipped: no changes for any backend"
 		return
 	}
 
@@ -206,7 +228,7 @@ node('cico-workspace') {
 		}
 		stage('run e2e') {
 			timeout(time: 120, unit: 'MINUTES') {
-				ssh "KUBE_VERSION=${k8s_release} ./run-k8s-external-storage-e2e.sh"
+				ssh "${test_env}KUBE_VERSION=${k8s_release} ./run-k8s-external-storage-e2e.sh"
 			}
 		}
 	}
