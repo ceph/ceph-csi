@@ -32,7 +32,7 @@ jobs:
             const kubeVersions = {
               'release-v3.17': ['1.33', '1.34', '1.35'],
               'release-v3.18': ['1.34', '1.35', '1.36'],
-              'devel': ['1.36', '1.37', '1.38'],
+              'devel': ['1.36', '1.37'],
             };
             const tests = [];
 
@@ -50,6 +50,10 @@ jobs:
                 }
               }
 
+              // NFS runs only on devel.
+              if (branch === 'devel') {
+                tests.push('ci/centos/mini-e2e/k8s-1.37/nfs');
+              }
             }
 
             // Run upgrade tests unconditionally.
