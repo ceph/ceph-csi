@@ -20,7 +20,9 @@ import (
 	"strings"
 )
 
+//nolint:gosec // G101: these are the names of flags, not credentials.
 const (
+	whitespaceSeparators     = " \t\n\r"
 	keyArg                   = "--key="
 	keyFileArg               = "--keyfile="
 	secretArg                = "secret="
@@ -117,19 +119,19 @@ type inTextMarker struct {
 }
 
 var inTextMarkers = []inTextMarker{
-	{arg: keyArg, stripped: strippedKey, valueSeparators: " \t\n\r"},
-	{arg: keyFileArg, stripped: strippedKeyFile, valueSeparators: " \t\n\r"},
+	{arg: keyArg, stripped: strippedKey, valueSeparators: whitespaceSeparators},
+	{arg: keyFileArg, stripped: strippedKeyFile, valueSeparators: whitespaceSeparators},
 	{arg: secretArg, stripped: strippedSecret, valueSeparators: " \t\n\r,"},
 	{
 		arg:                 dhchapSecretArg,
 		stripped:            strippedDhchapSecret,
-		valueSeparators:     " \t\n\r",
+		valueSeparators:     whitespaceSeparators,
 		whitespaceSeparated: true,
 	},
 	{
 		arg:                 dhchapCtrlSecretArg,
 		stripped:            strippedDhchapCtrlSecret,
-		valueSeparators:     " \t\n\r",
+		valueSeparators:     whitespaceSeparators,
 		whitespaceSeparated: true,
 	},
 }
