@@ -71,7 +71,6 @@
 
 ## NOTE
 
-- Added testing and support for Kubernetes 1.38.
 - The `--setmetadata` flag has been removed. The flag was deprecated in
   v3.17 and had no effect (metadata is always set on volumes).
 - The `aws-metadata` and `aws-sts-metadata` KMS providers now use
