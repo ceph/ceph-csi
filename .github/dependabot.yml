@@ -133,6 +133,7 @@ updates:
   # Security updates only for the supported release branches.
   - package-ecosystem: "gomod"
     target-branch: "release-v3.18"
+    milestone: 28
     directories:
       - "/"
       - "/actions/retest"
@@ -154,6 +155,7 @@ updates:
         update-types: ["version-update:semver-major"]
   - package-ecosystem: "gomod"
     target-branch: "release-v3.17"
+    milestone: 27
     directories:
       - "/"
       - "/actions/retest"
