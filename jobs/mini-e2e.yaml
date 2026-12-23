@@ -16,6 +16,8 @@
           only_run_on_request: true
       - '1.38':
           only_run_on_request: true
+          # use the operator deployment on CentOS 10 Stream
+          pipeline_script: mini-e2e-operator-c10s.groovy
     test_type:
       - 'cephfs'
       - 'nfs'
@@ -41,6 +43,7 @@
           artifact-days-to-keep: 7
     # default variables
     k8s_version: '<unset>'
+    pipeline_script: mini-e2e.groovy
     # generated parameters for the job (used in the groovy script)
     parameters:
       - string:
@@ -58,7 +61,7 @@
             url: https://github.com/ceph/ceph-csi
             branches:
               - ci/centos
-      script-path: mini-e2e.groovy
+      script-path: '{pipeline_script}'
       lightweight-checkout: true
     triggers:
       - github-pull-request:
@@ -86,6 +89,7 @@
           artifact-days-to-keep: 7
     # default variables
     k8s_version: '<unset>'
+    pipeline_script: mini-e2e.groovy
     # generated parameters for the job (used in the groovy script)
     parameters:
       - string:
@@ -103,7 +107,7 @@
             url: https://github.com/ceph/ceph-csi
             branches:
               - ci/centos
-      script-path: mini-e2e.groovy
+      script-path: '{pipeline_script}'
       lightweight-checkout: true
     triggers:
       - github-pull-request:
