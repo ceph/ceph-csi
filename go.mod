@@ -1,9 +1,24 @@
 module github.com/ceph/ceph-csi
 
-go 1.26.4
+go 1.27.0
 
 // our own API
 replace github.com/ceph/ceph-csi/api => ./api
+
+replace k8s.io/client-go => k8s.io/client-go v0.37.3
+
+replace github.com/container-storage-interface/spec => github.com/container-storage-interface/spec v1.12.0
+
+exclude (
+	// missing tag, referred to by github.com/hashicorp/go-kms-wrapping@v0.5.1
+	github.com/hashicorp/vault/sdk v0.1.14-0.20191229212425-c478d00be0d6
+
+	// version 3.9 is really old, don't use that!
+	github.com/openshift/api v3.9.0+incompatible
+
+	// this tag does not exist, but github.com/libopenstorage/secrets points to it
+	github.com/portworx/sched-ops v1.20.4-rc1
+)
 
 require (
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
@@ -18,7 +33,7 @@ require (
 	github.com/ceph/ceph-csi/api v0.0.0-00010101000000-000000000000
 	github.com/ceph/ceph-nvmeof/lib/go/nvmeof v0.0.0-20260706125253-734ddd0a44b2
 	github.com/ceph/go-ceph v0.42.1-0.20261107023207-7cb387b9fcb1
-	github.com/container-storage-interface/spec v1.13.0
+	github.com/container-storage-interface/spec v1.14.0
 	github.com/csi-addons/kubernetes-csi-addons v0.15.1
 	github.com/csi-addons/spec v0.2.1-0.20260515055340-d4a373713b9a
 	github.com/gemalto/kmip-go v0.2.0
@@ -40,32 +55,14 @@ require (
 	google.golang.org/protobuf v1.36.12
 	k8s.io/api v0.37.3
 	k8s.io/apimachinery v0.37.3
-	k8s.io/cloud-provider v0.37.3
-	k8s.io/klog/v2 v2.140.0
-	k8s.io/kubernetes v1.37.3
-	k8s.io/mount-utils v0.37.3
-	k8s.io/utils v0.0.0-20260707023825-cf1189d6abe3
-)
-
-require (
 	// sigs.k8s.io/controller-runtime wants this version, it gets replaced below
 	k8s.io/client-go v12.0.0+incompatible
+	k8s.io/cloud-provider v0.37.3
+	k8s.io/klog/v2 v2.140.0
+	k8s.io/kubernetes v1.38.0
+	k8s.io/mount-utils v0.37.3
+	k8s.io/utils v0.0.0-20260707023825-cf1189d6abe3
 	sigs.k8s.io/controller-runtime v0.25.3
-)
-
-replace k8s.io/client-go => k8s.io/client-go v0.37.3
-
-replace github.com/container-storage-interface/spec => github.com/container-storage-interface/spec v1.12.0
-
-exclude (
-	// missing tag, referred to by github.com/hashicorp/go-kms-wrapping@v0.5.1
-	github.com/hashicorp/vault/sdk v0.1.14-0.20191229212425-c478d00be0d6
-
-	// version 3.9 is really old, don't use that!
-	github.com/openshift/api v3.9.0+incompatible
-
-	// this tag does not exist, but github.com/libopenstorage/secrets points to it
-	github.com/portworx/sched-ops v1.20.4-rc1
 )
 
 require (
@@ -88,7 +85,6 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cyphar/filepath-securejoin v0.7.0 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
-	github.com/emicklei/go-restful/v3 v3.14.0 // indirect
 	github.com/evanphx/json-patch/v5 v5.9.11 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
@@ -101,18 +97,10 @@ require (
 	github.com/go-openapi/jsonpointer v1.0.4 // indirect
 	github.com/go-openapi/jsonreference v1.0.3 // indirect
 	github.com/go-openapi/strfmt v0.27.5 // indirect
-	github.com/go-openapi/swag v0.29.3 // indirect
-	github.com/go-openapi/swag/cmdutils v0.29.3 // indirect
 	github.com/go-openapi/swag/conv v0.29.3 // indirect
-	github.com/go-openapi/swag/fileutils v0.29.3 // indirect
 	github.com/go-openapi/swag/jsonutils v0.29.3 // indirect
-	github.com/go-openapi/swag/loading v0.29.3 // indirect
-	github.com/go-openapi/swag/mangling v0.29.3 // indirect
-	github.com/go-openapi/swag/netutils v0.29.3 // indirect
 	github.com/go-openapi/swag/pools v0.29.3 // indirect
-	github.com/go-openapi/swag/stringutils v0.29.3 // indirect
 	github.com/go-openapi/swag/typeutils v0.29.3 // indirect
-	github.com/go-openapi/swag/yamlutils v0.29.3 // indirect
 	github.com/go-playground/locales v0.14.2 // indirect
 	github.com/go-playground/universal-translator v0.18.2 // indirect
 	github.com/go-playground/validator/v10 v10.30.6 // indirect
@@ -158,7 +146,7 @@ require (
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
-	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.71.0 // indirect
+	go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.73.0 // indirect
 	go.opentelemetry.io/otel v1.48.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/metric v1.48.0 // indirect
@@ -174,7 +162,7 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	gomodules.xyz/jsonpatch/v2 v2.4.0 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20260825221802-da73d73af1c5 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
 	gopkg.in/evanphx/json-patch.v4 v4.13.0 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
@@ -183,9 +171,10 @@ require (
 	k8s.io/component-base v0.37.3 // indirect
 	k8s.io/controller-manager v0.37.3 // indirect
 	k8s.io/csi-translation-lib v0.37.3 // indirect
-	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098 // indirect
+	k8s.io/kube-openapi v0.0.0-20261014044854-ca3452a79603 // indirect
 	sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730 // indirect
 	sigs.k8s.io/randfill v1.0.0 // indirect
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
+	sigs.k8s.io/structured-merge-diff/v7 v7.0.1 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
