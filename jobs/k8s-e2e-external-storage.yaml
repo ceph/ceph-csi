@@ -16,6 +16,8 @@
           only_run_on_request: true
       - '1.38':
           only_run_on_request: true
+          # use CentOS 10 Stream
+          pipeline_script: k8s-e2e-external-storage-c10s.groovy
     jobs:
       - 'k8s-e2e-external-storage-{k8s_version}'
 
@@ -30,6 +32,7 @@
           days-to-keep: 7
           artifact-days-to-keep: 7
     k8s_version: '<unset>'
+    pipeline_script: k8s-e2e-external-storage.groovy
     parameters:
       - string:
           name: k8s_version
@@ -42,7 +45,7 @@
             url: https://github.com/ceph/ceph-csi
             branches:
               - ci/centos
-      script-path: k8s-e2e-external-storage.groovy
+      script-path: '{pipeline_script}'
       lightweight-checkout: true
     triggers:
       - github-pull-request:
