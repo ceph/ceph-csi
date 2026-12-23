@@ -35,6 +35,7 @@ type namespaceListClient struct {
 	err           error
 	subsystems    []*pb.SubsystemCli
 	subsystemsErr error
+	listReq       *pb.ListSubsystemsReq // the last ListSubsystems request
 }
 
 func (c *namespaceListClient) ListNamespaces(
@@ -43,10 +44,27 @@ func (c *namespaceListClient) ListNamespaces(
 	return c.resp, c.err
 }
 
+// ListSubsystems answers like the gateway: only the requested subsystem, and
+// ENOENT if the gateway does not have it.
 func (c *namespaceListClient) ListSubsystems(
-	_ context.Context, _ *pb.ListSubsystemsReq, _ ...grpc.CallOption,
+	_ context.Context, req *pb.ListSubsystemsReq, _ ...grpc.CallOption,
 ) (*pb.SubsystemsInfoCli, error) {
-	return &pb.SubsystemsInfoCli{Subsystems: c.subsystems}, c.subsystemsErr
+	c.listReq = req
+
+	var found []*pb.SubsystemCli
+	for _, s := range c.subsystems {
+		if s.GetNqn() == req.GetSubsystemNqn() {
+			found = append(found, s)
+		}
+	}
+	if len(found) == 0 {
+		return &pb.SubsystemsInfoCli{
+			Status:       int32(syscall.ENOENT),
+			ErrorMessage: "Failure listing subsystems: No such subsystem \"" + req.GetSubsystemNqn() + "\"",
+		}, c.subsystemsErr
+	}
+
+	return &pb.SubsystemsInfoCli{Subsystems: found}, c.subsystemsErr
 }
 
 func TestGetUUIDBySubsystemAndNameSpaceID(t *testing.T) {
