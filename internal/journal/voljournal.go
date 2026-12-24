@@ -25,6 +25,7 @@ import (
 	"hash/fnv"
 	"strings"
 
+	"github.com/ceph/go-ceph/rados"
 	"github.com/google/uuid"
 
 	"github.com/ceph/ceph-csi/internal/util"
@@ -263,6 +264,11 @@ type ImageData struct {
 	ImageAttributes *ImageAttributes
 }
 
+type clusterConnection interface {
+	GetIoctx(pool string) (*rados.IOContext, error)
+	Destroy()
+}
+
 // Connection represents a real or virtual connection to a ceph cluster
 // that can make changes to the journal(s).
 type Connection struct {
@@ -271,7 +277,7 @@ type Connection struct {
 	monitors string
 	cr       *util.Credentials
 	// cached cluster connection (required by go-ceph)
-	conn *util.ClusterConnection
+	conn clusterConnection
 }
 
 // Connect establishes a new connection to a ceph cluster for journal metadata.
@@ -948,6 +954,11 @@ func (conn *Connection) FetchAttribute(ctx context.Context, pool, reservedUUID, 
 
 // Destroy frees any resources and invalidates the journal connection.
 func (conn *Connection) Destroy() {
+	if conn.conn != nil {
+		conn.conn.Destroy()
+		conn.conn = nil
+	}
+
 	// invalidate cluster connection metadata
 	conn.monitors = ""
 	conn.cr = nil
