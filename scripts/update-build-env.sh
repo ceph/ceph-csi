@@ -37,6 +37,7 @@ COMPONENTS=(
     "GOLANGCI_VERSION|https://github.com/golangci/golangci-lint|v|golangci-lint"
     "GOPLS_VERSION|https://github.com/golang/tools|gopls/v|gopls"
     "LYCHEE_VERSION|https://github.com/lycheeverse/lychee|lychee-v|lychee"
+    "MINIKUBE_VERSION|https://github.com/kubernetes/minikube|v|minikube"
     "ROOK_VERSION|https://github.com/rook/rook|v|Rook"
     "ROOK_CEPH_CLUSTER_IMAGE|https://github.com/ceph/ceph|v|Ceph|quay.io/ceph/ceph:|CEPH_VERSION"
 )
