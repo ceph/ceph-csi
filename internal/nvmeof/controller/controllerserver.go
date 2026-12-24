@@ -595,13 +595,15 @@ func validateCreateVolumeRequest(req *csi.CreateVolumeRequest) error {
 // validatePublishVolumeRequest validates the incoming request for publishing a volume.
 func validatePublishVolumeRequest(req *csi.ControllerPublishVolumeRequest) error {
 	volumeContext := req.GetVolumeContext()
-	requiredParams := []string{
-		"subsystemNQN", "nvmeofGatewayAddress",
+	// A StorageClass without subsystemNQN is meant for external clients (hosts listed via VolumeAttributesClass
+	// allowHostNQNs). Such volumes are not attachable to pods in the cluster.
+	if volumeContext["subsystemNQN"] == "" {
+		return errors.New("missing required parameter: subsystemNQN. If the StorageClass was created for " +
+			"external clients (without subsystemNQN), its volumes cannot be published to a pod in the cluster; " +
+			"use a StorageClass with subsystemNQN to consume the volume in a pod")
 	}
-	for _, param := range requiredParams {
-		if volumeContext[param] == "" {
-			return fmt.Errorf("missing required parameter: %s", param)
-		}
+	if volumeContext["nvmeofGatewayAddress"] == "" {
+		return errors.New("missing required parameter: nvmeofGatewayAddress")
 	}
 
 	return util.ValidateControllerPublishVolumeRequest(req)
