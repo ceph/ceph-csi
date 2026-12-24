@@ -226,6 +226,7 @@ provisioner:
 
   # enable hostnetwork for provisioner pod. default is false
   # useful for deployments where the podNetwork has no access to ceph
+  # Use distinct metrics ports when both pods share the host network.
   enableHostNetwork: false
 
   # enable fencing
