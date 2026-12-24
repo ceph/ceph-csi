@@ -775,6 +775,17 @@ type ImageAttributes struct {
 	SourceVolumeID    string                // Exact CSI volume handle of the source volume, if it is a snapshot
 }
 
+// GetSnapshotOwner returns the owner (tenant) of a snapshot. Earlier releases
+// stored the owner of a CephFS snapshot as its backing snapshot ID, which
+// snapshots do not have, so fall back to that attribute.
+func (ia *ImageAttributes) GetSnapshotOwner() string {
+	if ia.Owner != "" {
+		return ia.Owner
+	}
+
+	return ia.BackingSnapshotID
+}
+
 // GetImageAttributes fetches all keys and their values, from a UUID directory, returning ImageAttributes structure.
 func (conn *Connection) GetImageAttributes(
 	ctx context.Context,

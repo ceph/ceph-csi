@@ -17,9 +17,16 @@ limitations under the License.
 package cephfs
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/ceph/ceph-csi/internal/cephfs/core"
+	"github.com/ceph/ceph-csi/internal/cephfs/store"
+	"github.com/ceph/ceph-csi/internal/kms"
+	"github.com/ceph/ceph-csi/internal/util"
 )
 
 func TestValidateMDSPinParameters(t *testing.T) {
@@ -208,4 +215,73 @@ func TestValidateMDSPinSetting(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
+}
+
+// fakeIntegratedKMS is a KMS that stores the DEKs itself.
+type fakeIntegratedKMS struct {
+	kms.EncryptionKMS
+
+	deks map[string]string
+}
+
+func (f *fakeIntegratedKMS) RequiresDEKStore() kms.DEKStoreType {
+	return kms.DEKStoreIntegrated
+}
+
+func (f *fakeIntegratedKMS) StoreDEK(_ context.Context, id, dek string) error {
+	f.deks[id] = dek
+
+	return nil
+}
+
+func (f *fakeIntegratedKMS) FetchDEK(_ context.Context, id string) (string, error) {
+	return f.deks[id], nil
+}
+
+func (f *fakeIntegratedKMS) RemoveDEK(_ context.Context, id string) error {
+	delete(f.deks, id)
+
+	return nil
+}
+
+// fakeSnapshotClient calls onDelete when the snapshot gets deleted.
+type fakeSnapshotClient struct {
+	core.SnapshotClient
+
+	onDelete func() error
+}
+
+func (f *fakeSnapshotClient) DeleteSnapshot(_ context.Context) error {
+	return f.onDelete()
+}
+
+// The DEK needs to be gone before the snapshot is, a retry after the snapshot
+// was deleted only undoes the reservation.
+func TestDeleteSnapshotRemovesDEKFirst(t *testing.T) {
+	t.Parallel()
+
+	const snapID, otherID = "snapshot-id", "other-id"
+
+	fakeKMS := &fakeIntegratedKMS{deks: map[string]string{snapID: "dek", otherID: "dek"}}
+	encryption, err := util.NewVolumeEncryption("fake", fakeKMS, nil)
+	require.NoError(t, err)
+
+	errInterrupted := errors.New("interrupted")
+	deleteCalled := false
+	snapClient := &fakeSnapshotClient{onDelete: func() error {
+		deleteCalled = true
+		require.NotContains(t, fakeKMS.deks, snapID)
+
+		return errInterrupted
+	}}
+
+	err = deleteSnapshotAndUndoReservation(
+		t.Context(),
+		snapClient,
+		&store.VolumeOptions{Encryption: encryption},
+		&store.SnapshotIdentifier{SnapshotID: snapID},
+		nil)
+	require.ErrorIs(t, err, errInterrupted)
+	require.True(t, deleteCalled)
+	require.Contains(t, fakeKMS.deks, otherID)
 }

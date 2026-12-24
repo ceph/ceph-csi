@@ -36,7 +36,6 @@ import (
 	"github.com/ceph/ceph-csi/internal/cephfs/store"
 	fsutil "github.com/ceph/ceph-csi/internal/cephfs/util"
 	csicommon "github.com/ceph/ceph-csi/internal/csi-common"
-	"github.com/ceph/ceph-csi/internal/kms"
 	"github.com/ceph/ceph-csi/internal/util"
 	"github.com/ceph/ceph-csi/internal/util/k8s"
 	"github.com/ceph/ceph-csi/internal/util/log"
@@ -632,16 +631,7 @@ func (cs *cephfsControllerServer) cleanUpBackingVolume(
 	cr *util.Credentials,
 	secrets map[string]string,
 ) error {
-	if volOptions.IsEncrypted() && volOptions.Encryption.KMS.RequiresDEKStore() == kms.DEKStoreIntegrated {
-		// Only remove DEK when the KMS stores it itself. On
-		// GetSecret enabled KMS the DEKs are stored by
-		// fscrypt on the volume that is going to be deleted anyway.
-		log.DebugLog(ctx, "going to remove DEK for integrated store %q (fscrypt)", volOptions.Encryption.GetID())
-		if err := volOptions.Encryption.RemoveDEK(ctx, volID.VolumeID); err != nil {
-			log.WarningLog(ctx, "failed to clean the passphrase for volume %q (file encryption): %s",
-				volOptions.VolID, err)
-		}
-	}
+	volOptions.RemoveIntegratedDEK(ctx, volID.VolumeID)
 
 	if !volOptions.BackingSnapshot {
 		// Regular volumes need to be purged.
@@ -1170,6 +1160,11 @@ func deleteSnapshotAndUndoReservation(
 	snapID *store.SnapshotIdentifier,
 	cr *util.Credentials,
 ) error {
+	// CreateSnapshot stored a copy of the passphrase under the snapshot ID.
+	// Remove it before the snapshot: when a previous attempt already deleted
+	// the snapshot, a retry only undoes the reservation.
+	parentVolOptions.RemoveIntegratedDEK(ctx, snapID.SnapshotID)
+
 	err := snapClient.DeleteSnapshot(ctx)
 	if err != nil {
 		return err

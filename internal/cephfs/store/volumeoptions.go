@@ -884,7 +884,7 @@ func NewSnapshotOptionsFromID(
 	sid.FsSubvolName = imageAttributes.SourceName
 
 	volOptions.SubVolume.VolID = sid.FsSubvolName
-	volOptions.Owner = imageAttributes.Owner
+	volOptions.Owner = imageAttributes.GetSnapshotOwner()
 	vol := core.NewSubVolume(volOptions.conn, &volOptions.SubVolume, volOptions.ClusterID, clusterName)
 
 	if imageAttributes.KmsID != "" && volOptions.Encryption == nil {
@@ -1042,6 +1042,22 @@ func (vo *VolumeOptions) ConfigureEncryption(
 	}
 
 	return nil
+}
+
+// RemoveIntegratedDEK removes the DEK of the volume or snapshot with the given
+// CSI ID from the KMS. A failure is only logged, it does not block deletion.
+func (vo *VolumeOptions) RemoveIntegratedDEK(ctx context.Context, csiID string) {
+	// Only remove DEK when the KMS stores it itself. On
+	// GetSecret enabled KMS the DEKs are stored by
+	// fscrypt on the volume that is going to be deleted anyway.
+	if !vo.IsEncrypted() || vo.Encryption.KMS.RequiresDEKStore() != kmsapi.DEKStoreIntegrated {
+		return
+	}
+
+	log.DebugLog(ctx, "going to remove DEK for integrated store %q (fscrypt)", vo.Encryption.GetID())
+	if err := vo.Encryption.RemoveDEK(ctx, csiID); err != nil {
+		log.WarningLog(ctx, "failed to clean the passphrase for %q (file encryption): %s", csiID, err)
+	}
 }
 
 // InitKMS initialized the Ceph CSI key management by parsing the
