@@ -26,6 +26,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/container-storage-interface/spec/lib/go/csi"
 	"google.golang.org/grpc/codes"
@@ -64,8 +65,8 @@ type Server struct {
 	hostLocks *util.IDLocker
 
 	// subsystemLocks prevents concurrent calls from deleting an "empty but not empty
-	// anymore" subsystem (and listeners).
-	subsystemLocks *util.IDLocker
+	// anymore" subsystem (and listeners), and keeps creates and deletes apart.
+	subsystemLocks *subsystemLocker
 
 	// securityKeys manages DH-CHAP and PSK\TLS keys
 	securityKeys nvmeof.SecurityKeyManager
@@ -86,7 +87,7 @@ func NewControllerServer(d *csicommon.CSIDriver) (*Server, error) {
 	return &Server{
 		volumeLocks:        util.NewIDLocker(),
 		hostLocks:          util.NewIDLocker(),
-		subsystemLocks:     util.NewIDLocker(),
+		subsystemLocks:     newSubsystemLocker(),
 		backendServer:      backendServer,
 		backendGroupServer: csicommon.ToGroupControllerServer(backendServer),
 		securityKeys:       nil, // Initialize lazily when needed
@@ -115,6 +116,19 @@ func (cs *Server) ValidateVolumeCapabilities(
 	req *csi.ValidateVolumeCapabilitiesRequest,
 ) (*csi.ValidateVolumeCapabilitiesResponse, error) {
 	return cs.backendServer.ValidateVolumeCapabilities(ctx, req)
+}
+
+// cleanupTimeout bounds the rollback of a failed CreateVolume. The rollback
+// waits up to half of it for the subsystem lock, which covers the 150s
+// --timeout of the provisioner, so that a running create cannot make it give up.
+const cleanupTimeout = 5 * time.Minute
+
+// cleanupContext returns a context for rolling back a failed request. It keeps
+// the values of ctx but not its cancellation: a request that ran out of time
+// must still remove what it created, or the RBD image and the gateway
+// namespace are leaked.
+func cleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
 }
 
 // CreateVolume creates a new RBD volume and exposes it through NVMe-oF Gateway.
@@ -198,8 +212,11 @@ func (cs *Server) CreateVolume(
 			return
 		}
 
+		cleanupCtx, cancel := cleanupContext(ctx)
+		defer cancel()
+
 		_, cleanupErr := cs.backendServer.DeleteVolume(
-			ctx,
+			cleanupCtx,
 			&csi.DeleteVolumeRequest{
 				VolumeId: volumeID,
 				Secrets:  req.GetSecrets(),
@@ -223,9 +240,13 @@ func (cs *Server) CreateVolume(
 		// only if there was an error and nvmeofData is not nil, it means resources were created.
 		if err != nil && nvmeofData != nil {
 			log.DebugLog(ctx, "Cleaning up NVMe-oF resources for volume %q due to error: %v", volumeID, err)
-			cleanupErr := cs.cleanupNVMeoFResources(ctx, nvmeofData)
+			cleanupCtx, cancel := cleanupContext(ctx)
+			defer cancel()
+
+			cleanupErr := cs.cleanupNVMeoFResources(cleanupCtx, nvmeofData)
 			if cleanupErr != nil {
-				log.ErrorLog(ctx, "failed to cleanup NVMe-oF resources for volume  %q: %v", volumeID, cleanupErr)
+				log.ErrorLog(ctx, "failed to cleanup NVMe-oF resources for volume %q (subsystem %s, namespace %d): %v",
+					volumeID, nvmeofData.SubsystemNQN, nvmeofData.NamespaceID, cleanupErr)
 			}
 		}
 	}()
@@ -865,12 +886,15 @@ func (cs *Server) createNVMeoFResources(
 		}
 	}()
 
-	if acquired := cs.subsystemLocks.TryAcquire(nvmeofData.SubsystemNQN); !acquired {
-		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+	// Creates on one subsystem run together: creating a subsystem and its
+	// listeners is idempotent on the gateway. Deletes are kept out.
+	release, err := cs.subsystemLocks.acquireCreate(ctx, nvmeofData.SubsystemNQN)
+	if err != nil {
+		log.ErrorLog(ctx, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 
-		return nil, status.Errorf(codes.Aborted, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+		return nil, status.Errorf(codes.Aborted, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 	}
-	defer cs.subsystemLocks.Release(nvmeofData.SubsystemNQN)
+	defer release()
 
 	// Step 3: Ensure subsystem exists (and listener)
 	if err := ensureSubsystem(ctx, gateway, nvmeofData.SubsystemNQN, networkMask, nvmeofData.ListenerInfo); err != nil {
@@ -914,8 +938,10 @@ func (cs *Server) createNVMeoFResources(
 	return nvmeofData, nil
 }
 
-// This function is idempotent and safe to call even if the subsystem doesn't exist
-// or has active namespaces.
+// cleanupNVMeoFResources removes the namespace of a volume, then the subsystem if
+// it is empty. It is idempotent and safe to call even if the subsystem doesn't
+// exist or has active namespaces. Both steps run under one delete hold of the
+// subsystem lock, so no create runs in between.
 func (cs *Server) cleanupNVMeoFResources(
 	ctx context.Context,
 	nvmeofData *nvmeof.NVMeoFVolumeData,
@@ -934,23 +960,24 @@ func (cs *Server) cleanupNVMeoFResources(
 		}
 	}()
 
-	if acquired := cs.subsystemLocks.TryAcquire(nvmeofData.SubsystemNQN); !acquired {
-		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+	// Deletes run together, creates are kept out until the namespace and the subsystem are dealt with.
+	release, err := cs.subsystemLocks.acquireDelete(ctx, nvmeofData.SubsystemNQN)
+	if err != nil {
+		log.ErrorLog(ctx, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 
-		return status.Errorf(codes.Aborted, util.VolumeOperationAlreadyExistsFmt, nvmeofData.SubsystemNQN)
+		return status.Errorf(codes.Aborted, "gave up waiting for subsystem %s: %v", nvmeofData.SubsystemNQN, err)
 	}
-	defer cs.subsystemLocks.Release(nvmeofData.SubsystemNQN)
+	defer release()
 
 	// Step 2: Delete the namespace. NsID 0 means it was never created.
-	if nvmeofData.NamespaceID > 0 {
-		if err := deleteNamespaceIfOwned(ctx, gateway, nvmeofData); err != nil {
-			return err
-		}
-	} else {
+	if nvmeofData.NamespaceID == 0 {
 		log.DebugLog(ctx, "No namespace ID found in NVMe-oF metadata, skipping namespace deletion")
+	} else if err := deleteNamespaceIfOwned(ctx, gateway, nvmeofData); err != nil {
+		return err
 	}
 
-	// Step 3: Delete the subsystem if empty. DeleteSubsystem treats a missing or busy subsystem as success.
+	// Step 3: Delete the subsystem if empty. DeleteSubsystem treats a missing subsystem as success, a busy one is
+	// ignored below.
 	// The gateway automatically deletes all listeners when it deletes the subsystem.
 	if err := gateway.DeleteSubsystem(ctx, nvmeofData.SubsystemNQN); err != nil {
 		if errors.Is(err, nvmeoferrors.ErrSubsystemHasNamespaces) {
