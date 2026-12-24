@@ -687,18 +687,6 @@ var _ = Describe(cephfsType, func() {
 						imageData.imageID, err, stdErr)
 				}
 
-				// The transitional lock that serializes against nodeplugins
-				// which have not been upgraded yet is taken in the default
-				// RADOS namespace. Remove this check together with
-				// acquireLegacyEncryptionLock.
-				_, stdErr, err = execCommandInToolBoxPod(f,
-					fmt.Sprintf("rados stat %s --pool=%s", imageData.imageID, metadataPool),
-					rookNamespace)
-				if err != nil || stdErr != "" {
-					logAndFail("legacy fscrypt lock object %s missing in the default RADOS namespace: err=%v stdErr=%s",
-						imageData.imageID, err, stdErr)
-				}
-
 				err = deletePVCAndApp("", f, pvc, app)
 				if err != nil {
 					logAndFail("failed to delete PVC and application: %v", err)
