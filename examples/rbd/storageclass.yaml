@@ -161,6 +161,15 @@ parameters:
    # Only applicable for block encryption.
    # integrityMode: "hmac-sha512"
 
+   # (optional) Allow discards (TRIM) on the encrypted device by passing
+   # `--allow-discards` to `cryptsetup luksOpen`, so unused blocks can be
+   # reclaimed from the underlying RBD image.
+   # By default it is disabled. Valid values are "true" or "false".
+   # A string is expected here, i.e. "true", not true.
+   # Only enable it if you accept that discard patterns may leak.
+   # Cannot be combined with integrityMode.
+   # encryptionAllowDiscards: "true"
+
    # (optional) Select the encryption type when encrypted: "true" above.
    # Valid values are:
    #   "file": Enable file encryption on the mounted filesystem

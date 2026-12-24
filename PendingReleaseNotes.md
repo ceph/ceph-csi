@@ -69,6 +69,12 @@
    Other failures of these calls that returned `Unknown` now return `Internal`.
    Alerts that match on the old codes need an update.
 
+1. RBD: added an optional `encryptionAllowDiscards` StorageClass parameter
+   for encrypted volumes. When set to `"true"`, discard (TRIM) requests are
+   forwarded through the dm-crypt device to the underlying RBD image so
+   unused blocks can be reclaimed. Disabled by default; enabling it may
+   leak discard patterns. Cannot be combined with `integrityMode`.
+
 ## NOTE
 
 - The `--setmetadata` flag has been removed. The flag was deprecated in
