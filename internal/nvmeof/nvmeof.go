@@ -546,15 +546,24 @@ func (gw *GatewayRpcClient) DeleteSubsystem(ctx context.Context, subsystemNQN st
 	return nil
 }
 
+// SubsystemExists reports whether the gateway has the subsystem. It asks the
+// gateway for that one subsystem: listing all of them makes the gateway dump
+// every subsystem and namespace from SPDK.
 func (gw *GatewayRpcClient) SubsystemExists(ctx context.Context, subsystemNQN string) (bool, error) {
 	log.DebugLog(ctx, "Checking if subsystem %s exists on gateway %s", subsystemNQN, gw.config)
 
 	req := &pb.ListSubsystemsReq{
-		SubsystemNqn: nil,
+		SubsystemNqn: &subsystemNQN,
 	}
 	resp, err := gw.client.ListSubsystems(ctx, req)
 	if err != nil {
 		return false, fmt.Errorf("failed to list subsystems: %w", err)
+	}
+	// The gateway answers ENOENT for a subsystem it does not have.
+	if resp.GetStatus() == int32(syscall.ENOENT) {
+		log.DebugLog(ctx, "Subsystem %s does not exist", subsystemNQN)
+
+		return false, nil
 	}
 	if resp.GetStatus() != 0 {
 		return false, fmt.Errorf("gateway ListSubsystems returned error (status=%d): %s",
