@@ -1,6 +1,6 @@
 module github.com/ceph/ceph-csi/actions/retest
 
-go 1.26.0
+go 1.27.0
 
 require (
 	github.com/google/go-github v17.0.0+incompatible

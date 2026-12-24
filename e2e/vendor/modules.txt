@@ -30,7 +30,7 @@ github.com/blang/semver/v4
 ## explicit; go 1.23
 github.com/cenkalti/backoff/v5
 # github.com/ceph/ceph-csi v2.0.1+incompatible => ../
-## explicit; go 1.26.4
+## explicit; go 1.27.0
 github.com/ceph/ceph-csi/internal/util/cryptsetup
 github.com/ceph/ceph-csi/internal/util/file
 github.com/ceph/ceph-csi/internal/util/log
@@ -41,7 +41,7 @@ github.com/ceph/ceph-csi/pkg/util/kernel
 ## explicit; go 1.26.0
 github.com/ceph/ceph-csi-operator/api/v1
 # github.com/ceph/ceph-csi/api v0.0.0-00010101000000-000000000000 => ../api
-## explicit; go 1.26.0
+## explicit; go 1.27.0
 github.com/ceph/ceph-csi/api/deploy/kubernetes
 # github.com/cespare/xxhash/v2 v2.3.0
 ## explicit; go 1.11
@@ -545,7 +545,7 @@ golang.org/x/tools/internal/versions
 ## explicit; go 1.26.0
 google.golang.org/genproto/googleapis/api/expr/v1alpha1
 google.golang.org/genproto/googleapis/api/httpbody
-# google.golang.org/genproto/googleapis/rpc v0.0.0-20261104224025-d1e00e9f33ab
+# google.golang.org/genproto/googleapis/rpc v0.0.0-20261118221215-c8830f628b3f
 ## explicit; go 1.26.0
 google.golang.org/genproto/googleapis/rpc/errdetails
 google.golang.org/genproto/googleapis/rpc/status
@@ -1355,8 +1355,8 @@ k8s.io/streaming/pkg/httpstream
 k8s.io/streaming/pkg/httpstream/spdy
 k8s.io/streaming/pkg/httpstream/wsstream
 k8s.io/streaming/pkg/runtime
-# k8s.io/utils v0.0.0-20260707023825-cf1189d6abe3
-## explicit; go 1.25
+# k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
+## explicit; go 1.26
 k8s.io/utils/buffer
 k8s.io/utils/clock
 k8s.io/utils/dump
@@ -1378,7 +1378,7 @@ sigs.k8s.io/apiserver-network-proxy/konnectivity-client/pkg/client
 sigs.k8s.io/apiserver-network-proxy/konnectivity-client/pkg/client/metrics
 sigs.k8s.io/apiserver-network-proxy/konnectivity-client/pkg/common/metrics
 sigs.k8s.io/apiserver-network-proxy/konnectivity-client/proto/client
-# sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730
+# sigs.k8s.io/json v0.0.0-20260909141634-11ed52e25bc5
 ## explicit; go 1.23
 sigs.k8s.io/json
 sigs.k8s.io/json/internal/golang/encoding/json

@@ -1,9 +1,24 @@
 module github.com/ceph/ceph-csi
 
-go 1.26.4
+go 1.27.0
 
 // our own API
 replace github.com/ceph/ceph-csi/api => ./api
+
+replace k8s.io/client-go => k8s.io/client-go v0.37.3
+
+replace github.com/container-storage-interface/spec => github.com/container-storage-interface/spec v1.12.0
+
+exclude (
+	// missing tag, referred to by github.com/hashicorp/go-kms-wrapping@v0.5.1
+	github.com/hashicorp/vault/sdk v0.1.14-0.20191229212425-c478d00be0d6
+
+	// version 3.9 is really old, don't use that!
+	github.com/openshift/api v3.9.0+incompatible
+
+	// this tag does not exist, but github.com/libopenstorage/secrets points to it
+	github.com/portworx/sched-ops v1.20.4-rc1
+)
 
 require (
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
@@ -40,32 +55,14 @@ require (
 	google.golang.org/protobuf v1.36.12
 	k8s.io/api v0.37.3
 	k8s.io/apimachinery v0.37.3
+	// sigs.k8s.io/controller-runtime wants this version, it gets replaced above
+	k8s.io/client-go v12.0.0+incompatible
 	k8s.io/cloud-provider v0.37.3
 	k8s.io/klog/v2 v2.140.0
 	k8s.io/kubernetes v1.37.3
 	k8s.io/mount-utils v0.37.3
 	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
-)
-
-require (
-	// sigs.k8s.io/controller-runtime wants this version, it gets replaced below
-	k8s.io/client-go v12.0.0+incompatible
 	sigs.k8s.io/controller-runtime v0.25.3
-)
-
-replace k8s.io/client-go => k8s.io/client-go v0.37.3
-
-replace github.com/container-storage-interface/spec => github.com/container-storage-interface/spec v1.12.0
-
-exclude (
-	// missing tag, referred to by github.com/hashicorp/go-kms-wrapping@v0.5.1
-	github.com/hashicorp/vault/sdk v0.1.14-0.20191229212425-c478d00be0d6
-
-	// version 3.9 is really old, don't use that!
-	github.com/openshift/api v3.9.0+incompatible
-
-	// this tag does not exist, but github.com/libopenstorage/secrets points to it
-	github.com/portworx/sched-ops v1.20.4-rc1
 )
 
 require (
