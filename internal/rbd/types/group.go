@@ -77,5 +77,5 @@ type VolumeGroup interface {
 	// CreateSnapshots creates Snapshots of all Volume in the VolumeGroup.
 	// The Snapshots are crash consistent, and created as a consistency
 	// group.
-	CreateSnapshots(ctx context.Context, cr *util.Credentials, name string) ([]Snapshot, error)
+	CreateSnapshots(ctx context.Context, cr util.Credentials, name string) ([]Snapshot, error)
 }

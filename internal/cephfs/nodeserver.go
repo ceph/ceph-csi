@@ -70,10 +70,10 @@ func refreshRStats(targetPath string) error {
 func getCredentialsForVolume(
 	volOptions *store.VolumeOptions,
 	secrets map[string]string,
-) (*util.Credentials, error) {
+) (util.Credentials, error) {
 	var (
 		err error
-		cr  *util.Credentials
+		cr  util.Credentials
 	)
 
 	if volOptions.ProvisionVolume {
@@ -441,14 +441,14 @@ func (ns *cephfsNodeServer) setUserIdMapping(
 	conn := volOptions.GetConnection()
 	subvolumeClient := core.NewSubVolume(conn, &volOptions.SubVolume, volOptions.ClusterID, "")
 	metadataKey := core.GetUserIDMappingKey(volumeId, ns.Driver.GetNodeID())
-	params := map[string]string{metadataKey: conn.Creds.ID}
+	params := map[string]string{metadataKey: conn.Creds().ID()}
 
 	if volOptions.BackingSnapshot {
 		cr, err := util.NewAdminCredentials(secrets)
 		if err != nil {
 			return fmt.Errorf("failed to create credentials from secrets: %w", err)
 		}
-		defer cr.DeleteCredentials()
+		defer cr.Destroy()
 
 		volOpt, _, sid, err := store.NewSnapshotOptionsFromID(ctx, volOptions.BackingSnapshotID, cr, secrets, "")
 		if err != nil {
@@ -514,7 +514,7 @@ func (ns *cephfsNodeServer) setClientAddress(
 		if err != nil {
 			return fmt.Errorf("failed to create credentials from secrets: %w", err)
 		}
-		defer cr.DeleteCredentials()
+		defer cr.Destroy()
 
 		volOpt, _, sid, err := store.NewSnapshotOptionsFromID(ctx, volOptions.BackingSnapshotID, cr, secrets, "")
 		if err != nil {
@@ -573,7 +573,7 @@ func (ns *cephfsNodeServer) mount(
 
 		return status.Error(codes.Internal, err.Error())
 	}
-	defer cr.DeleteCredentials()
+	defer cr.Destroy()
 
 	log.DebugLog(ctx, "cephfs: mounting volume %s with %s", volID, mnt.Name())
 

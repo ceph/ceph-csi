@@ -91,7 +91,7 @@ type Volume struct {
 }
 
 type fsQuiesce struct {
-	connection *util.ClusterConnection
+	connection util.ClusterConnection
 	fsName     string
 	volumes    []Volume
 	// subVolumeGroupMapping is a map of subvolumes to groups.
@@ -106,7 +106,7 @@ func NewFSQuiesce(
 	fsName string,
 	volumes []Volume,
 	mapping map[string][]string,
-	conn *util.ClusterConnection,
+	conn util.ClusterConnection,
 ) (FSQuiesceClient, error) {
 	fsa, err := conn.GetFSAdmin()
 	if err != nil {

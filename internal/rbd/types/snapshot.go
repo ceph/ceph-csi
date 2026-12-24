@@ -39,7 +39,7 @@ type Snapshot interface {
 	GetCreationTime(ctx context.Context) (*time.Time, error)
 
 	// SetVolumeGroup sets the CSI volume group ID in the snapshot.
-	SetVolumeGroup(ctx context.Context, creds *util.Credentials, vgID string) error
+	SetVolumeGroup(ctx context.Context, creds util.Credentials, vgID string) error
 
 	// GetSize returns the size of the snapshot in bytes.
 	GetSize() int64
