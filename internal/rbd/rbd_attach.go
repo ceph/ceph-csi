@@ -227,7 +227,7 @@ func waitForPath(
 		retry.Attempts(maxRetries),
 	)
 	if err != nil {
-		log.ErrorLog(ctx, err.Error())
+		log.DebugLog(ctx, "%s", err.Error())
 
 		return "", false
 	}
