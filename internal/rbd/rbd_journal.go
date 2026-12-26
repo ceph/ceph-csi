@@ -420,9 +420,15 @@ func reserveSnap(ctx context.Context, rbdSnap *rbdSnapshot, rbdVol *rbdVolume, c
 	kmsID, encryptionType := getEncryptionConfig(rbdVol)
 
 	rbdSnap.ReservedID, rbdSnap.RbdSnapName, err = j.ReserveName(
-		ctx, rbdSnap.JournalPool, journalPoolID, rbdSnap.Pool, imagePoolID,
-		rbdSnap.RequestName, rbdSnap.NamePrefix, rbdVol.RbdImageName, kmsID, rbdSnap.ReservedID, rbdVol.Owner,
-		"", encryptionType)
+		ctx, rbdSnap.JournalPool, rbdSnap.Pool, imagePoolID,
+		rbdSnap.NamePrefix, rbdSnap.ReservedID, &journal.ImageAttributes{
+			RequestName:    rbdSnap.RequestName,
+			SourceName:     rbdVol.RbdImageName,
+			KmsID:          kmsID,
+			EncryptionType: encryptionType,
+			Owner:          rbdVol.Owner,
+			JournalPoolID:  journalPoolID,
+		})
 	defer func() {
 		// only undo the reservation when an error occurred
 		if err == nil {
@@ -516,8 +522,14 @@ func reserveVol(ctx context.Context, rbdVol *rbdVolume, cr *util.Credentials) er
 	defer j.Destroy()
 
 	rbdVol.ReservedID, rbdVol.RbdImageName, err = j.ReserveName(
-		ctx, rbdVol.JournalPool, journalPoolID, rbdVol.Pool, imagePoolID,
-		rbdVol.RequestName, rbdVol.NamePrefix, "", kmsID, rbdVol.ReservedID, rbdVol.Owner, "", encryptionType)
+		ctx, rbdVol.JournalPool, rbdVol.Pool, imagePoolID,
+		rbdVol.NamePrefix, rbdVol.ReservedID, &journal.ImageAttributes{
+			RequestName:    rbdVol.RequestName,
+			KmsID:          kmsID,
+			EncryptionType: encryptionType,
+			Owner:          rbdVol.Owner,
+			JournalPoolID:  journalPoolID,
+		})
 	if err != nil {
 		return err
 	}
@@ -700,8 +712,14 @@ func RegenerateJournal(
 	}
 
 	rbdVol.ReservedID, rbdVol.RbdImageName, err = j.ReserveName(
-		ctx, rbdVol.JournalPool, journalPoolID, rbdVol.Pool, imagePoolID,
-		rbdVol.RequestName, rbdVol.NamePrefix, "", kmsID, vi.ObjectUUID, rbdVol.Owner, "", encryptionType)
+		ctx, rbdVol.JournalPool, rbdVol.Pool, imagePoolID,
+		rbdVol.NamePrefix, vi.ObjectUUID, &journal.ImageAttributes{
+			RequestName:    rbdVol.RequestName,
+			KmsID:          kmsID,
+			EncryptionType: encryptionType,
+			Owner:          rbdVol.Owner,
+			JournalPoolID:  journalPoolID,
+		})
 	if err != nil {
 		return nil, err
 	}
