@@ -46,6 +46,7 @@ func TestStatusFromCephError(t *testing.T) {
 		{"marker alone is enough", fmt.Errorf("x: %w", ErrAuthenticationFailed), codes.Unauthenticated},
 		{"other errno keeps the default", fakeCephError(-int(syscall.ENOENT)), codes.Internal},
 		{"plain error keeps the default", errors.New("boom"), codes.Internal},
+		{"cluster ID not in the config", fmt.Errorf("x: %w", ErrConfigNotFound), codes.FailedPrecondition},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -85,6 +86,9 @@ func TestStatusFromCephErrorDefaultAndMessage(t *testing.T) {
 	}
 	if got := status.Code(StatusFromCephError(eacces, codes.InvalidArgument)); got != codes.PermissionDenied {
 		t.Errorf("EACCES must override an InvalidArgument default, got %v", got)
+	}
+	if got := status.Code(StatusFromCephError(ErrConfigNotFound, codes.InvalidArgument)); got != codes.FailedPrecondition {
+		t.Errorf("a missing cluster ID must override an InvalidArgument default, got %v", got)
 	}
 	aborted := status.Error(codes.Aborted, "busy")
 	if got := StatusFromCephError(aborted, codes.Internal); !errors.Is(got, aborted) {
