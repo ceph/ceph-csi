@@ -69,6 +69,17 @@
    Other failures of these calls that returned `Unknown` now return `Internal`.
    Alerts that match on the old codes need an update.
 
+1. `CreateVolume` of RBD, CephFS, NFS and NVMe-oF now returns the gRPC code
+   `FailedPrecondition` instead of `InvalidArgument` when the `clusterID` of
+   the StorageClass is not in the Ceph-CSI config. The external-provisioner
+   treats `InvalidArgument` as infeasible and calls `CreateVolume` again only
+   after `--retry-interval-max` (5 minutes by default), so a PVC created
+   shortly before its cluster ID was added stayed Pending for that long.
+   `DeleteVolume`, `CreateVolume` from a snapshot or clone, and
+   `ControllerModifyVolume` of NFS return it too in that case, instead of
+   `Internal`, `NotFound` or `InvalidArgument`. Alerts that match on the old
+   codes need an update.
+
 ## NOTE
 
 - The `--setmetadata` flag has been removed. The flag was deprecated in

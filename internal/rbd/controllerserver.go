@@ -257,7 +257,7 @@ func (cs *ControllerServer) parseVolCreateRequest(
 		isMultiWriter && isBlock,
 		false)
 	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, err.Error())
+		return nil, util.StatusFromCephError(err, codes.InvalidArgument)
 	}
 
 	// set cluster name on volume

@@ -51,8 +51,12 @@ func markAuthFailure(err error) error {
 // cluster refused the credentials, the CSI spec codes are used so that sidecars
 // can tell a bad Secret from other failures: Unauthenticated when the key was
 // not accepted (ErrAuthenticationFailed), PermissionDenied when the user is
-// known but lacks the caps (EACCES or EPERM on a later request). Any other
-// error gets the code def. An error that already has a gRPC status keeps it.
+// known but lacks the caps (EACCES or EPERM on a later request). A cluster ID
+// that the config doesn't have (ErrConfigNotFound) is FailedPrecondition, as
+// the config is often updated after the StorageClass is created, and the
+// external-provisioner retries InvalidArgument only after --retry-interval-max.
+// Any other error gets the code def. An error that already has a gRPC status
+// keeps it.
 //
 // EPERM is also returned by Ceph for a few reasons that are not about
 // credentials. They are reported as PermissionDenied too, which at worst makes
@@ -67,6 +71,8 @@ func StatusFromCephError(err error, def codes.Code) error {
 		def = codes.Unauthenticated
 	case errno == int(syscall.EACCES), errno == int(syscall.EPERM):
 		def = codes.PermissionDenied
+	case errors.Is(err, ErrConfigNotFound):
+		def = codes.FailedPrecondition
 	}
 
 	return status.Error(def, err.Error())
