@@ -18,10 +18,13 @@ package rbd
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/ceph/go-ceph/rados"
+	"github.com/container-storage-interface/spec/lib/go/csi"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -84,6 +87,37 @@ func TestCredentialErrorCodes(t *testing.T) {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// A cluster ID that isn't in the config yet is FailedPrecondition, not
+// InvalidArgument; see util.StatusFromCephError.
+//
+//nolint:paralleltest // mutates package-level util.CsiConfigFile
+func TestParseVolCreateRequestClusterIDNotInConfig(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(config, []byte("[]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saved := util.CsiConfigFile
+	util.CsiConfigFile = config
+	t.Cleanup(func() { util.CsiConfigFile = saved })
+
+	req := &csi.CreateVolumeRequest{
+		Name: "pvc-1",
+		VolumeCapabilities: []*csi.VolumeCapability{{
+			AccessType: &csi.VolumeCapability_Mount{Mount: &csi.VolumeCapability_MountVolume{}},
+			AccessMode: &csi.VolumeCapability_AccessMode{Mode: csi.VolumeCapability_AccessMode_SINGLE_NODE_WRITER},
+		}},
+		Parameters: map[string]string{
+			"clusterID":     "not-in-config",
+			"pool":          "replicapool",
+			"imageFeatures": "layering",
+		},
+	}
+	_, err := (&ControllerServer{}).parseVolCreateRequest(t.Context(), req, nil)
+	if got := status.Code(err); got != codes.FailedPrecondition {
+		t.Errorf("got %v (%v), want %v", got, err, codes.FailedPrecondition)
 	}
 }
 
