@@ -98,7 +98,7 @@ type reConcat struct{ parts []reNode }
 type reAlt struct{ opts []reNode }
 type reRepeat struct {
 	sub      reNode
-	min, max int
+	min, max int64
 }
 type reEmpty struct{}
 
@@ -435,7 +435,7 @@ func renderClass(c *reClass) string {
 	return b.String()
 }
 
-func quantifier(min, max int) string {
+func quantifier(min, max int64) string {
 	switch {
 	case min == 0 && max == 1:
 		return "?"

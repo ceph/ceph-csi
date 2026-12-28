@@ -240,7 +240,7 @@ func (e *feval) concatenation(t *ParseTree) (Concatenation, error) {
 }
 
 func (e *feval) repetition(t *ParseTree) (Repetition, error) {
-	min, max := 1, 1
+	min, max := int64(1), int64(1)
 	if rep := ptFirst(t, "repeat"); rep != nil {
 		min, max = e.parseRepeat(rep)
 	}
@@ -255,19 +255,19 @@ func (e *feval) repetition(t *ParseTree) (Repetition, error) {
 	return Repetition{Min: min, Max: max, Element: elem}, nil
 }
 
-func (e *feval) parseRepeat(t *ParseTree) (int, int) {
+func (e *feval) parseRepeat(t *ParseTree) (int64, int64) {
 	s := e.span(t)
 	before, after, ok := strings.Cut(s, "*")
 	if !ok {
-		d, _ := strconv.Atoi(s)
+		d, _ := strconv.ParseInt(s, 10, 64)
 		return d, d
 	}
-	min, max := 0, inf
+	min, max := int64(0), inf
 	if pre := before; pre != "" {
-		min, _ = strconv.Atoi(pre)
+		min, _ = strconv.ParseInt(pre, 10, 64)
 	}
 	if post := after; post != "" {
-		max, _ = strconv.Atoi(post)
+		max, _ = strconv.ParseInt(post, 10, 64)
 	}
 	return min, max
 }

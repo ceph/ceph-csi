@@ -198,7 +198,7 @@ func (ag *ASTGenerator) genAlt(src source, out *[]byte, alt Alternation, depth i
 	if ag.over(out, depth) {
 		idx = ag.cheapestConcat(cs) // steer: pick the cheapest-to-finish branch
 	} else if len(cs) > 1 {
-		idx = src.intn(len(cs))
+		idx = intn(src, len(cs))
 	}
 	ag.genConcat(src, out, cs[idx], depth)
 }
@@ -213,13 +213,13 @@ func (ag *ASTGenerator) genRep(src source, out *[]byte, rep Repetition, depth in
 	lo := rep.Min
 	hi := rep.Max
 	if hi == inf || hi < lo { // unbounded: cap the optional unrolling
-		hi = lo + ag.maxRepeat
+		hi = lo + int64(ag.maxRepeat)
 	}
 	n := lo
 	if !ag.over(out, depth) && hi > lo {
-		n = lo + src.intn(hi-lo+1)
+		n = lo + src.int64n(hi-lo+1)
 	}
-	for i := 0; i < n; i++ {
+	for i := int64(0); i < n; i++ {
 		ag.genElem(src, out, rep.Element, depth)
 		// Stop optional extras once over length, but always emit the mandatory lo.
 		if i+1 >= lo && len(*out) >= ag.maxLen {
@@ -239,13 +239,13 @@ func (ag *ASTGenerator) genElem(src source, out *[]byte, elem ElemItf, depth int
 		ag.genAlt(src, out, e.Alternation, depth)
 
 	case ElemOption:
-		if !ag.over(out, depth) && src.intn(2) == 1 {
+		if !ag.over(out, depth) && intn(src, 2) == 1 {
 			ag.genAlt(src, out, e.Alternation, depth)
 		}
 
 	case ElemCharVal:
 		for _, r := range e.Values {
-			if !e.Sensitive && isASCIILetter(r) && src.intn(2) == 1 {
+			if !e.Sensitive && isASCIILetter(r) && intn(src, 2) == 1 {
 				r = flipASCIICase(r)
 			}
 			*out = append(*out, []byte(string(r))...)
@@ -275,7 +275,7 @@ func (ag *ASTGenerator) genElem(src source, out *[]byte, elem ElemItf, depth int
 			if span < 1 {
 				span = 1
 			}
-			*out = append(*out, []byte(string(min+rune(src.intn(span))))...)
+			*out = append(*out, []byte(string(min+rune(intn(src, span))))...)
 		}
 
 	case ElemProseVal:
@@ -366,17 +366,16 @@ func addClamp(a, b int) int {
 	return astUnbounded
 }
 
-func mulClamp(n, c int) int {
-	if n == 0 {
+func mulClamp(n int64, c int) int {
+	if n == 0 || c == 0 {
 		return 0
 	}
-	if c >= astUnbounded {
+	// Bound n rather than the product, which may wrap around to a small
+	// positive value and pass for a cheap expansion.
+	if n > int64((astUnbounded-1)/c) {
 		return astUnbounded
 	}
-	if p := n * c; p >= 0 && p < astUnbounded {
-		return p
-	}
-	return astUnbounded
+	return int(n) * c
 }
 
 func isASCIILetter(r rune) bool {

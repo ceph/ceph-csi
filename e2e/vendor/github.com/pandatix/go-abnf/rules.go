@@ -1,7 +1,7 @@
 package goabnf
 
 var (
-	inf int = -1
+	inf int64 = -1
 
 	// coreRules are the core rules specified in RFC 5234 Section 8.1
 	coreRules = map[string]*Rule{

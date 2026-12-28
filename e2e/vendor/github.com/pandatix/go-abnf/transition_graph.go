@@ -34,7 +34,10 @@ type Node struct {
 
 // TransitionGraph builds a transition graph out of a grammar
 // and the given rulename.
-// TODO it is possible to build transition graph out of cylic rules iff	it is not concatenated to another repetition (can't pipe O->I as there is no O). For instance, `a = "a" a` can exist.
+// The graph is a finite automaton, hence a rule involving a cycle returns an
+// [*ErrCyclicRule]. Tail recursion can be written as a repetition, e.g.
+// a = "a" a / "b" as a = *"a" "b". To generate from recursive rules, use
+// [NewASTGenerator].
 func (g *Grammar) TransitionGraph(rulename string, opts ...TGOption) (*TransitionGraph, error) {
 	// Build transition graph machine
 	options := &tgoptions{
@@ -227,7 +230,13 @@ func (m *tgmachine) reserveClones(reps int, entries []*Node) error {
 	if m.options.maxNodes <= 0 {
 		return nil
 	}
-	return m.reserve(reps * countReachable(entries))
+	// Bound reps rather than the product, which may wrap around to a small
+	// positive value and pass the budget.
+	n := countReachable(entries)
+	if n > 0 && reps > m.options.maxNodes/n {
+		return &ErrMaxNodesExceeded{Max: m.options.maxNodes}
+	}
+	return m.reserve(reps * n)
 }
 
 // countReachable counts the distinct non-empty nodes reachable from entries,
@@ -1033,6 +1042,8 @@ func concatTransitionGraphs(prevI, prevO, currI, currO []*Node) (entrypoints []*
 	return
 }
 
+// repGraph builds the graph of a repetition. The threshold, an int, is checked
+// before any conversion of a bound to int, hence none can truncate.
 func (m *tgmachine) repGraph(rep Repetition) (entrypoints []*Node, endpoints []*Node, err error) {
 	// element entry-/end-points (resp. I/O)
 	elemi, elemo, err := m.elemGraph(rep.Element)
@@ -1069,13 +1080,13 @@ func (m *tgmachine) repGraph(rep Repetition) (entrypoints []*Node, endpoints []*
 
 		default:
 			// min = 0 & 1 < max < inf: optional to n
-			if rep.Max > m.options.repetitionThreshold {
+			if rep.Max > int64(m.options.repetitionThreshold) {
 				return nil, nil, ErrRepetitionThreshold
 			}
-			if err := m.reserveClones(rep.Max, elemi); err != nil {
+			if err := m.reserveClones(int(rep.Max), elemi); err != nil {
 				return nil, nil, err
 			}
-			tgs, chi, _ := chainTransitionGraph(elemi, elemo, rep.Max)
+			tgs, chi, _ := chainTransitionGraph(elemi, elemo, int(rep.Max))
 			entrypoints = appendNodes(entrypoints, chi...)
 			for _, tg := range tgs {
 				endpoints = appendNodes(endpoints, tg.Endpoints...)
@@ -1093,13 +1104,13 @@ func (m *tgmachine) repGraph(rep Repetition) (entrypoints []*Node, endpoints []*
 
 		case inf:
 			// min >= 1 && max = inf: n to infinity
-			if rep.Min > m.options.repetitionThreshold {
+			if rep.Min > int64(m.options.repetitionThreshold) {
 				return nil, nil, ErrRepetitionThreshold
 			}
-			if err := m.reserveClones(rep.Min, elemi); err != nil {
+			if err := m.reserveClones(int(rep.Min), elemi); err != nil {
 				return nil, nil, err
 			}
-			tgs, chi, cho := chainTransitionGraph(elemi, elemo, rep.Min)
+			tgs, chi, cho := chainTransitionGraph(elemi, elemo, int(rep.Min))
 			entrypoints = appendNodes(entrypoints, chi...)
 			endpoints = appendNodes(endpoints, cho...)
 
@@ -1122,17 +1133,17 @@ func (m *tgmachine) repGraph(rep Repetition) (entrypoints []*Node, endpoints []*
 			if rep.Min > rep.Max {
 				return nil, nil, ErrRepetitionMinGtMax
 			}
-			if rep.Max > m.options.repetitionThreshold {
+			if rep.Max > int64(m.options.repetitionThreshold) {
 				return nil, nil, ErrRepetitionThreshold
 			}
 
 			// Build the flat chain (not endpoints, except last)
 			firstI, lastO := elemi, elemo
 			if rep.Min > 1 {
-				if err := m.reserveClones(rep.Min, elemi); err != nil {
+				if err := m.reserveClones(int(rep.Min), elemi); err != nil {
 					return nil, nil, err
 				}
-				_, firstI, lastO = chainTransitionGraph(elemi, elemo, rep.Min)
+				_, firstI, lastO = chainTransitionGraph(elemi, elemo, int(rep.Min))
 			}
 			entrypoints = appendNodes(entrypoints, firstI...)
 			endpoints = appendNodes(endpoints, lastO...)
@@ -1140,10 +1151,10 @@ func (m *tgmachine) repGraph(rep Repetition) (entrypoints []*Node, endpoints []*
 			// Build remaining endpoints
 			remaining := rep.Max - rep.Min
 			if remaining > 0 {
-				if err := m.reserveClones(rep.Max-rep.Min, elemi); err != nil {
+				if err := m.reserveClones(int(remaining), elemi); err != nil {
 					return nil, nil, err
 				}
-				tgs, chi, _ := chainTransitionGraph(elemi, elemo, rep.Max-rep.Min)
+				tgs, chi, _ := chainTransitionGraph(elemi, elemo, int(remaining))
 				for _, tg := range tgs {
 					endpoints = appendNodes(endpoints, tg.Endpoints...)
 				}

@@ -91,7 +91,7 @@ func (r *recognizer) reachRep(rep Repetition, index int) map[int]bool {
 	// the ones below it. The stationary check below therefore fires within cap.
 	cap := len(r.input) + 2
 	for c := 1; c <= cap; c++ {
-		if rep.Max != inf && c > rep.Max {
+		if rep.Max != inf && int64(c) > rep.Max {
 			break
 		}
 		next := map[int]bool{}
@@ -103,7 +103,7 @@ func (r *recognizer) reachRep(rep Repetition, index int) map[int]bool {
 		if len(next) == 0 {
 			break
 		}
-		if c >= rep.Min {
+		if int64(c) >= rep.Min {
 			for e := range next {
 				ends[e] = true
 			}
@@ -119,7 +119,7 @@ func (r *recognizer) reachRep(rep Repetition, index int) map[int]bool {
 		// a minimum not yet met is met by that same set. This happens with a
 		// nullable element, e.g. 3"" on an empty input, where the count must
 		// go past the input length to reach the minimum.
-		if c < rep.Min && sameSet(next, level) {
+		if int64(c) < rep.Min && sameSet(next, level) {
 			if rep.Max == inf || rep.Min <= rep.Max {
 				for e := range next {
 					ends[e] = true
@@ -129,7 +129,7 @@ func (r *recognizer) reachRep(rep Repetition, index int) map[int]bool {
 		}
 		level = next
 		// Reachable set closed and the minimum-count requirement met.
-		if !grew && c >= rep.Min {
+		if !grew && int64(c) >= rep.Min {
 			break
 		}
 	}
