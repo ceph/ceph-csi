@@ -101,53 +101,92 @@ github.com/go-logr/logr/funcr
 # github.com/go-logr/stdr v1.2.2
 ## explicit; go 1.16
 github.com/go-logr/stdr
+# github.com/go-openapi/core/json v0.0.5
+## explicit; go 1.26.0
+github.com/go-openapi/core/json/expressions
+github.com/go-openapi/core/json/internal/utf8x
+github.com/go-openapi/core/json/lexers
+github.com/go-openapi/core/json/lexers/default-lexer
+github.com/go-openapi/core/json/lexers/default-lexer/internal/input
+github.com/go-openapi/core/json/lexers/default-lexer/internal/strscan
+github.com/go-openapi/core/json/lexers/default-lexer/internal/swar
+github.com/go-openapi/core/json/lexers/error-codes
+github.com/go-openapi/core/json/lexers/internal/scan
+github.com/go-openapi/core/json/lexers/token
+github.com/go-openapi/core/json/stores/values
+github.com/go-openapi/core/json/types
+# github.com/go-openapi/go-yaml v0.0.6
+## explicit; go 1.26.0
+github.com/go-openapi/go-yaml/ast
+github.com/go-openapi/go-yaml/codec
+github.com/go-openapi/go-yaml/codec/internal/astutils
+github.com/go-openapi/go-yaml/codec/internal/codecutils
+github.com/go-openapi/go-yaml/codec/internal/structfields
+github.com/go-openapi/go-yaml/errors
+github.com/go-openapi/go-yaml/internal/excerpt
+github.com/go-openapi/go-yaml/internal/format
+github.com/go-openapi/go-yaml/internal/limits
+github.com/go-openapi/go-yaml/internal/nocopy
+github.com/go-openapi/go-yaml/internal/parserpool
+github.com/go-openapi/go-yaml/internal/probe
+github.com/go-openapi/go-yaml/internal/scanner
+github.com/go-openapi/go-yaml/internal/scanner/swar
+github.com/go-openapi/go-yaml/internal/tokenarena
+github.com/go-openapi/go-yaml/internal/yamlpath
+github.com/go-openapi/go-yaml/parser
+github.com/go-openapi/go-yaml/parser/internal/arena
+github.com/go-openapi/go-yaml/parser/internal/group
+github.com/go-openapi/go-yaml/parser/internal/key
+github.com/go-openapi/go-yaml/parser/internal/probe
+github.com/go-openapi/go-yaml/token
 # github.com/go-openapi/jsonpointer v1.0.4
 ## explicit; go 1.26.0
 github.com/go-openapi/jsonpointer
 github.com/go-openapi/jsonpointer/jsonname
-# github.com/go-openapi/jsonreference v1.0.3
+# github.com/go-openapi/jsonreference v1.0.4
 ## explicit; go 1.26.0
 github.com/go-openapi/jsonreference
 github.com/go-openapi/jsonreference/internal
-# github.com/go-openapi/swag v0.29.3
+# github.com/go-openapi/swag v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag
-# github.com/go-openapi/swag/cmdutils v0.29.3
+# github.com/go-openapi/swag/cmdutils v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/cmdutils
-# github.com/go-openapi/swag/conv v0.29.3
+# github.com/go-openapi/swag/conv v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/conv
-# github.com/go-openapi/swag/fileutils v0.29.3
+# github.com/go-openapi/swag/fileutils v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/fileutils
-# github.com/go-openapi/swag/jsonutils v0.29.3
+# github.com/go-openapi/swag/jsonutils v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/jsonutils
 github.com/go-openapi/swag/jsonutils/adapters
 github.com/go-openapi/swag/jsonutils/adapters/ifaces
 github.com/go-openapi/swag/jsonutils/adapters/stdlib/json
-# github.com/go-openapi/swag/loading v0.29.3
+# github.com/go-openapi/swag/loading v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/loading
-# github.com/go-openapi/swag/mangling v0.29.3
+# github.com/go-openapi/swag/mangling v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/mangling
-# github.com/go-openapi/swag/netutils v0.29.3
+# github.com/go-openapi/swag/netutils v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/netutils
-# github.com/go-openapi/swag/pools v0.29.3
+# github.com/go-openapi/swag/pools v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/pools
-# github.com/go-openapi/swag/stringutils v0.29.3
+# github.com/go-openapi/swag/stringutils v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/stringutils
-# github.com/go-openapi/swag/typeutils v0.29.3
+# github.com/go-openapi/swag/typeutils v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/typeutils
-# github.com/go-openapi/swag/yamlutils v0.29.3
+# github.com/go-openapi/swag/yamlutils v0.31.0
 ## explicit; go 1.26.0
 github.com/go-openapi/swag/yamlutils
+github.com/go-openapi/swag/yamlutils/internal/legacy
 # github.com/go-task/slim-sprig/v3 v3.0.0
 ## explicit; go 1.20
 github.com/go-task/slim-sprig/v3
@@ -193,7 +232,7 @@ github.com/google/go-cmp/cmp/internal/diff
 github.com/google/go-cmp/cmp/internal/flags
 github.com/google/go-cmp/cmp/internal/function
 github.com/google/go-cmp/cmp/internal/value
-# github.com/google/pprof v0.0.0-20261207092506-5fc685c84086
+# github.com/google/pprof v0.0.0-20261213200306-ca7c90aa472b
 ## explicit; go 1.26.0
 github.com/google/pprof/profile
 # github.com/google/uuid v1.6.0
@@ -202,7 +241,7 @@ github.com/google/uuid
 # github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 ## explicit; go 1.20
 github.com/gorilla/websocket
-# github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0
+# github.com/grpc-ecosystem/grpc-gateway/v2 v2.35.0
 ## explicit; go 1.26.0
 github.com/grpc-ecosystem/grpc-gateway/v2/internal/httprule
 github.com/grpc-ecosystem/grpc-gateway/v2/runtime
@@ -258,7 +297,7 @@ github.com/monochromegane/go-gitignore
 # github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822
 ## explicit
 github.com/munnerz/goautoneg
-# github.com/onsi/ginkgo/v2 v2.36.0
+# github.com/onsi/ginkgo/v2 v2.40.3
 ## explicit; go 1.26.7
 github.com/onsi/ginkgo/v2
 github.com/onsi/ginkgo/v2/config
@@ -269,21 +308,25 @@ github.com/onsi/ginkgo/v2/ginkgo/build
 github.com/onsi/ginkgo/v2/ginkgo/command
 github.com/onsi/ginkgo/v2/ginkgo/generators
 github.com/onsi/ginkgo/v2/ginkgo/internal
+github.com/onsi/ginkgo/v2/ginkgo/internal/planfile
 github.com/onsi/ginkgo/v2/ginkgo/labels
 github.com/onsi/ginkgo/v2/ginkgo/outline
 github.com/onsi/ginkgo/v2/ginkgo/run
 github.com/onsi/ginkgo/v2/ginkgo/unfocus
 github.com/onsi/ginkgo/v2/ginkgo/watch
 github.com/onsi/ginkgo/v2/internal
+github.com/onsi/ginkgo/v2/internal/focusfailures
 github.com/onsi/ginkgo/v2/internal/global
 github.com/onsi/ginkgo/v2/internal/interrupt_handler
 github.com/onsi/ginkgo/v2/internal/parallel_support
+github.com/onsi/ginkgo/v2/internal/planlayers
+github.com/onsi/ginkgo/v2/internal/planreport
 github.com/onsi/ginkgo/v2/internal/reporters
 github.com/onsi/ginkgo/v2/internal/testingtproxy
 github.com/onsi/ginkgo/v2/reporters
 github.com/onsi/ginkgo/v2/types
-# github.com/onsi/gomega v1.45.0
-## explicit; go 1.26.0
+# github.com/onsi/gomega v1.47.2
+## explicit; go 1.26.7
 github.com/onsi/gomega
 github.com/onsi/gomega/format
 github.com/onsi/gomega/gcustom
@@ -304,7 +347,7 @@ github.com/opencontainers/go-digest
 github.com/opencontainers/selinux/go-selinux
 github.com/opencontainers/selinux/go-selinux/label
 github.com/opencontainers/selinux/pkg/pwalkdir
-# github.com/pandatix/go-abnf v0.5.5
+# github.com/pandatix/go-abnf v0.6.0
 ## explicit; go 1.26.0
 github.com/pandatix/go-abnf
 # github.com/peterbourgon/diskv v2.0.1+incompatible
@@ -328,7 +371,7 @@ github.com/prometheus/client_golang/prometheus/testutil/promlint/validations
 # github.com/prometheus/client_model v0.6.3
 ## explicit; go 1.23
 github.com/prometheus/client_model/go
-# github.com/prometheus/common v0.74.0
+# github.com/prometheus/common v0.75.0
 ## explicit; go 1.26.0
 github.com/prometheus/common/expfmt
 github.com/prometheus/common/model
@@ -541,15 +584,15 @@ golang.org/x/tools/internal/stdlib
 golang.org/x/tools/internal/typeparams
 golang.org/x/tools/internal/typesinternal
 golang.org/x/tools/internal/versions
-# google.golang.org/genproto/googleapis/api v0.0.0-20261110000943-09e21b237f2c
+# google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006
 ## explicit; go 1.26.0
 google.golang.org/genproto/googleapis/api/expr/v1alpha1
 google.golang.org/genproto/googleapis/api/httpbody
-# google.golang.org/genproto/googleapis/rpc v0.0.0-20261104224025-d1e00e9f33ab
+# google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb
 ## explicit; go 1.26.0
 google.golang.org/genproto/googleapis/rpc/errdetails
 google.golang.org/genproto/googleapis/rpc/status
-# google.golang.org/grpc v1.85.0
+# google.golang.org/grpc v1.86.0
 ## explicit; go 1.26.0
 google.golang.org/grpc
 google.golang.org/grpc/attributes
@@ -1355,8 +1398,8 @@ k8s.io/streaming/pkg/httpstream
 k8s.io/streaming/pkg/httpstream/spdy
 k8s.io/streaming/pkg/httpstream/wsstream
 k8s.io/streaming/pkg/runtime
-# k8s.io/utils v0.0.0-20260707023825-cf1189d6abe3
-## explicit; go 1.25
+# k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
+## explicit; go 1.26
 k8s.io/utils/buffer
 k8s.io/utils/clock
 k8s.io/utils/dump
@@ -1378,7 +1421,7 @@ sigs.k8s.io/apiserver-network-proxy/konnectivity-client/pkg/client
 sigs.k8s.io/apiserver-network-proxy/konnectivity-client/pkg/client/metrics
 sigs.k8s.io/apiserver-network-proxy/konnectivity-client/pkg/common/metrics
 sigs.k8s.io/apiserver-network-proxy/konnectivity-client/proto/client
-# sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730
+# sigs.k8s.io/json v0.0.0-20260909141634-11ed52e25bc5
 ## explicit; go 1.23
 sigs.k8s.io/json
 sigs.k8s.io/json/internal/golang/encoding/json

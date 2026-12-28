@@ -2,6 +2,7 @@ package goabnf
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
 	"unicode/utf8"
 )
@@ -24,12 +25,20 @@ import (
 
 // source supplies the decisions that drive a walk. Two implementations exist: a
 // byte tape (for testing.F, where mutations of the tape are the fuzzing signal)
-// and a *rand.Rand (for property tests and corpus generation). intn(n) returns
+// and a *rand.Rand (for property tests and corpus generation). int64n(n) returns
 // a value in [0, n); when a tape is exhausted it returns 0, which makes
 // generation total and biases an empty/short tape toward the shortest
 // production.
+//
+// Draws are made on 64 bits whatever the platform, such that a tape or a seed
+// maps to the same production on 32-bit and 64-bit architectures.
 type source interface {
-	intn(n int) int
+	int64n(n int64) int64
+}
+
+// intn draws an int in [0,n) from src.
+func intn(src source, n int) int {
+	return int(src.int64n(int64(n)))
 }
 
 type tapeSource struct {
@@ -37,7 +46,7 @@ type tapeSource struct {
 	pos  int
 }
 
-func (s *tapeSource) intn(n int) int {
+func (s *tapeSource) int64n(n int64) int64 {
 	if n <= 1 {
 		return 0
 	}
@@ -45,31 +54,32 @@ func (s *tapeSource) intn(n int) int {
 	// when n <= 256 keeps locality high: a single-byte mutation flips at most
 	// one decision (until the number of decisions changes).
 	width := 1
-	for max := n; max > 256; max = (max + 255) / 256 {
+	for max := uint64(n); max > 256; max = (max + 255) / 256 {
 		width++
 	}
-	v := 0
+	v := uint64(0)
 	for i := 0; i < width; i++ {
-		b := 0
+		b := byte(0)
 		if s.pos < len(s.tape) {
-			b = int(s.tape[s.pos])
+			b = s.tape[s.pos]
 			s.pos++
 		}
-		v = v<<8 | b
-		if v < 0 { // overflow guard on absurd widths
-			v &= 0x7fffffff
-		}
+		v = v<<8 | uint64(b)
 	}
-	return v % n
+	return int64(v % uint64(n))
 }
 
 type randSource struct{ r *rand.Rand }
 
-func (s randSource) intn(n int) int {
+func (s randSource) int64n(n int64) int64 {
 	if n <= 1 {
 		return 0
 	}
-	return s.r.Intn(n)
+	// Same split as rand.Intn, to preserve its value stream.
+	if n <= math.MaxInt32 {
+		return int64(s.r.Int31n(int32(n)))
+	}
+	return s.r.Int63n(n)
 }
 
 // indexedSource addresses the tape by decision number rather than a moving
@@ -88,24 +98,21 @@ type indexedSource struct {
 
 const indexedStride = 4
 
-func (s *indexedSource) intn(n int) int {
+func (s *indexedSource) int64n(n int64) int64 {
 	if n <= 1 {
 		return 0
 	}
 	off := s.i * indexedStride
 	s.i++
-	v := 0
+	v := uint64(0)
 	for k := range indexedStride {
-		b := 0
+		b := byte(0)
 		if off+k < len(s.tape) {
-			b = int(s.tape[off+k])
+			b = s.tape[off+k]
 		}
-		v = v<<8 | b
-		if v < 0 {
-			v &= 0x7fffffff
-		}
+		v = v<<8 | uint64(b)
 	}
-	return v % n
+	return int64(v % uint64(n))
 }
 
 // Generator produces strings admitted by a transition graph.
@@ -282,7 +289,7 @@ func (g *Generator) walk(src source, trace *[]traceSeg) []byte {
 	if len(g.entries) == 0 {
 		return out
 	}
-	node := g.entries[src.intn(len(g.entries))]
+	node := g.entries[intn(src, len(g.entries))]
 
 	visits := map[string]int{}
 	steps := 0
@@ -294,7 +301,7 @@ func (g *Generator) walk(src source, trace *[]traceSeg) []byte {
 			}
 			var idx int32
 			if vt > 1 {
-				idx = int32(src.intn(int(vt)))
+				idx = int32(intn(src, int(vt)))
 			}
 			b, _ := nodeEmit(node, idx)
 			if trace != nil && len(b) > 0 {
@@ -339,7 +346,7 @@ func (g *Generator) walk(src source, trace *[]traceSeg) []byte {
 				break
 			}
 			// One decision: 0 == stop here, otherwise continue to a successor.
-			c := src.intn(len(liveCapped) + 1)
+			c := intn(src, len(liveCapped)+1)
 			if c == 0 {
 				break
 			}
@@ -347,7 +354,7 @@ func (g *Generator) walk(src source, trace *[]traceSeg) []byte {
 		} else if terminating {
 			next = g.nearestToEnd(liveAll)
 		} else {
-			next = liveCapped[src.intn(len(liveCapped))]
+			next = liveCapped[intn(src, len(liveCapped))]
 		}
 
 		visits[id+">"+tgNodeID(next)]++
@@ -457,7 +464,7 @@ func (g *Generator) nearMissCandidates(src source, base []byte, trace []traceSeg
 	// (2) Off-alphabet substitution at a chosen position: replace one byte with
 	// a "wild" value. Verified, so even an unlucky pick is safe.
 	if len(base) > 0 {
-		pos := src.intn(len(base))
+		pos := intn(src, len(base))
 		for _, nb := range []byte{0x00, 0xFF, base[pos] ^ 0x20, base[pos] + 1, '!'} {
 			if nb == base[pos] {
 				continue
@@ -485,14 +492,14 @@ func (g *Generator) nearMissCandidates(src source, base []byte, trace []traceSeg
 
 	// (5) Deletion of a single interior byte.
 	if len(base) >= 2 {
-		pos := src.intn(len(base))
+		pos := intn(src, len(base))
 		out := append(cloneBytes(base[:pos]), base[pos+1:]...)
 		cs = append(cs, candidate{out, fmt.Sprintf("byte at offset %d deleted", pos)})
 	}
 
 	// Light entropy-driven rotation so the first verified hit varies by tape.
 	if len(cs) > 1 {
-		k := src.intn(len(cs))
+		k := intn(src, len(cs))
 		cs = append(cs[k:], cs[:k]...)
 	}
 	return cs
