@@ -4,6 +4,7 @@
 package strfmt
 
 import (
+	"bytes"
 	"database/sql/driver"
 	"encoding/base64"
 	"encoding/json"
@@ -467,7 +468,11 @@ func (b *Base64) UnmarshalJSON(data []byte) error {
 
 // DeepCopyInto copies the receiver and writes its value into out.
 func (b *Base64) DeepCopyInto(out *Base64) {
-	*out = *b
+	if out == nil || b == nil {
+		return
+	}
+
+	*out = bytes.Clone([]byte(*b))
 }
 
 // DeepCopy copies the receiver into a new Base64.

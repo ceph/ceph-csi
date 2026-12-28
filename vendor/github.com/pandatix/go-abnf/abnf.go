@@ -71,7 +71,9 @@ func (cnt Concatenation) String() string {
 //
 // This is exposed for custom evaluation purposes, please don't use it else.
 type Repetition struct {
-	Min, Max int
+	// Min and Max are the bounds of the repetition, on 64 bits such that a
+	// grammar has the same meaning on every platform. Max is -1 if unbounded.
+	Min, Max int64
 	Element  ElemItf
 }
 
@@ -80,15 +82,15 @@ func (rep Repetition) String() string {
 		if rep.Min == 1 {
 			return rep.Element.String()
 		}
-		return strconv.Itoa(rep.Min) + rep.Element.String()
+		return strconv.FormatInt(rep.Min, 10) + rep.Element.String()
 	}
 	str := ""
 	if rep.Min != 0 {
-		str += strconv.Itoa(rep.Min)
+		str += strconv.FormatInt(rep.Min, 10)
 	}
 	str += "*"
 	if rep.Max != inf {
-		str += strconv.Itoa(rep.Max)
+		str += strconv.FormatInt(rep.Max, 10)
 	}
 	return str + rep.Element.String()
 }
