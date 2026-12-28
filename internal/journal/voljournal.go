@@ -621,17 +621,12 @@ held, to prevent parallel operations from modifying the state of the omaps for t
 Input arguments:
   - journalPool: Pool where the CSI journal is stored (maybe different than the pool where the
     image/subvolume is created due to topology constraints)
-  - journalPoolID: pool ID of the journalPool
   - imagePool: Pool where the image/subvolume is created
   - imagePoolID: pool ID of the imagePool
-  - reqName: Name of the volume request received
   - namePrefix: Prefix to use when generating the image/subvolume name (suffix is an auto-generated UUID)
-  - parentName: Name of the parent image/subvolume if reservation is for a snapshot (optional)
-  - kmsConf: Name of the key management service used to encrypt the image (optional)
-  - encryptionType: Type of encryption used when kmsConf is set (optional)
   - volUUID: UUID need to be reserved instead of auto-generating one (this is useful for mirroring and metro-DR)
-  - owner: the owner of the volume (optional)
-  - backingSnapshotID: ID of the snapshot on which the CephFS snapshot-backed volume is based (optional)
+  - attrs: ImageAttributes containing the volume/snapshot attributes to store in the journal
+    (must be non-nil with a non-empty RequestName)
 
 Return values:
   - string: Contains the UUID that was reserved for the passed in reqName
@@ -639,13 +634,18 @@ Return values:
   - error: non-nil in case of any errors
 */
 func (conn *Connection) ReserveName(ctx context.Context,
-	journalPool string, journalPoolID int64,
+	journalPool string,
 	imagePool string, imagePoolID int64,
-	reqName, namePrefix, parentName, kmsConf, volUUID, owner,
-	backingSnapshotID string,
-	encryptionType crypto.EncryptionType,
+	namePrefix, volUUID string,
+	attrs *ImageAttributes,
 ) (string, string, error) {
-	// TODO: Take in-arg as ImageAttributes?
+	if attrs == nil {
+		return "", "", errors.New("invalid request, image attributes cannot be nil")
+	}
+	if attrs.RequestName == "" {
+		return "", "", errors.New("invalid request, request name cannot be empty")
+	}
+
 	var (
 		snapSource bool
 		nameKeyVal string
@@ -653,7 +653,7 @@ func (conn *Connection) ReserveName(ctx context.Context,
 		err        error
 	)
 
-	if parentName != "" {
+	if attrs.SourceName != "" {
 		if cj.cephSnapSourceKey == "" {
 			err = errors.New("invalid request, cephSnapSourceKey is nil")
 
@@ -694,7 +694,7 @@ func (conn *Connection) ReserveName(ctx context.Context,
 	// After generating the UUID Directory omap, we populate the csiDirectory
 	// omap with a key-value entry to map the request to the backend volume:
 	// `csiNameKeyPrefix + reqName: nameKeyVal`
-	key := cj.csiNameKeyPrefix + reqName
+	key := cj.csiNameKeyPrefix + attrs.RequestName
 	err = setOMapKeys(ctx, conn, journalPool, cj.namespace, cj.getCsiDirectoryShard(key),
 		map[string]string{key: nameKeyVal})
 	if err != nil {
@@ -702,10 +702,10 @@ func (conn *Connection) ReserveName(ctx context.Context,
 	}
 	defer func() {
 		if err != nil {
-			log.WarningLog(ctx, "reservation failed for volume: %s", reqName)
-			errDefer := conn.UndoReservation(ctx, imagePool, journalPool, imageName, reqName)
+			log.WarningLog(ctx, "reservation failed for volume: %s", attrs.RequestName)
+			errDefer := conn.UndoReservation(ctx, imagePool, journalPool, imageName, attrs.RequestName)
 			if errDefer != nil {
-				log.WarningLog(ctx, "failed undoing reservation of volume: %s (%v)", reqName, errDefer)
+				log.WarningLog(ctx, "failed undoing reservation of volume: %s (%v)", attrs.RequestName, errDefer)
 			}
 		}
 	}()
@@ -717,25 +717,25 @@ func (conn *Connection) ReserveName(ctx context.Context,
 	// 	and also CSI journal pool, when only the VolumeID is passed in (e.g DeleteVolume/DeleteSnapshot,
 	// 	VolID during CreateSnapshot).
 	// Update UUID directory to store CSI request name
-	omapValues[cj.csiNameKey] = reqName
+	omapValues[cj.csiNameKey] = attrs.RequestName
 
 	// Update UUID directory to store image name
 	omapValues[cj.csiImageKey] = imageName
 
 	// Update UUID directory to store encryption values
-	if kmsConf != "" {
-		omapValues[cj.encryptKMSKey] = kmsConf
-		omapValues[cj.encryptionType] = encryptionType.String()
+	if attrs.KmsID != "" {
+		omapValues[cj.encryptKMSKey] = attrs.KmsID
+		omapValues[cj.encryptionType] = attrs.EncryptionType.String()
 	}
 
 	// if owner is passed, set it in the UUID directory too
-	if owner != "" {
-		omapValues[cj.ownerKey] = owner
+	if attrs.Owner != "" {
+		omapValues[cj.ownerKey] = attrs.Owner
 	}
 
-	if journalPool != imagePool && journalPoolID != util.InvalidPoolID {
+	if journalPool != imagePool && attrs.JournalPoolID != util.InvalidPoolID {
 		buf64 := make([]byte, 8)
-		binary.BigEndian.PutUint64(buf64, uint64(journalPoolID))
+		binary.BigEndian.PutUint64(buf64, uint64(attrs.JournalPoolID))
 		journalPoolIDStr := hex.EncodeToString(buf64)
 
 		// Update UUID directory to store CSI journal pool name (prefer ID instead of name to be pool rename proof)
@@ -744,12 +744,12 @@ func (conn *Connection) ReserveName(ctx context.Context,
 
 	if snapSource {
 		// Update UUID directory to store source volume UUID in case of snapshots
-		omapValues[cj.cephSnapSourceKey] = parentName
+		omapValues[cj.cephSnapSourceKey] = attrs.SourceName
 	}
 
 	// Update backing snapshot ID for snapshot-backed CephFS volume
-	if backingSnapshotID != "" {
-		omapValues[cj.backingSnapshotIDKey] = backingSnapshotID
+	if attrs.BackingSnapshotID != "" {
+		omapValues[cj.backingSnapshotIDKey] = attrs.BackingSnapshotID
 	}
 
 	err = setOMapKeys(ctx, conn, journalPool, cj.namespace, oid, omapValues)
