@@ -137,10 +137,10 @@ func (p *bsrParser) pop(u *bsrGNode, j int) {
 
 func (p *bsrParser) addRepAlts(ntID int, v *bsrGNode, i, rc int) {
 	nt := p.sg.nts[ntID]
-	if rc >= nt.repMin {
+	if int64(rc) >= nt.repMin {
 		p.addAlt(slot{ntID, 0, 0}, v, i, rc)
 	}
-	if nt.repMax == inf || rc < nt.repMax {
+	if nt.repMax == inf || int64(rc) < nt.repMax {
 		p.addAlt(slot{ntID, 1, 0}, v, i, rc)
 	}
 }

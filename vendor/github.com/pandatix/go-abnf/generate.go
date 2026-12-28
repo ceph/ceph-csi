@@ -42,18 +42,25 @@ func (g *Grammar) Generate(seed int64, rulename string, opts ...GenerateOption) 
 	return out, nil
 }
 
+// randIntn draws an index in [0,n). The reduction is done on 64 bits, before the
+// conversion to int: converting the raw 63-bit draw first would truncate it on
+// 32-bit platforms, yielding negative values and another sequence for the seed.
+func randIntn(rand rand.Source, n int) int {
+	return int(rand.Int63() % int64(n))
+}
+
 func generateAlt(rand rand.Source, g *Grammar, out *[]byte, alt Alternation, options *genOpts) {
 	// Select any possible path in the alternation
-	cnt := alt.Concatenations[int(rand.Int63())%len(alt.Concatenations)]
+	cnt := alt.Concatenations[randIntn(rand, len(alt.Concatenations))]
 
 	// Travel through all the repetitions
 	for _, rep := range cnt.Repetitions {
 		repmax := rep.Max
 		if repmax == inf {
-			repmax = options.repMax
+			repmax = int64(options.repMax)
 		}
-		torep := rep.Min + int(rand.Int63())%(repmax-rep.Min+1)
-		for i := 0; generateKeepGoing(i, torep, rep.Min, len(*out), options.threshold); i++ {
+		torep := rep.Min + rand.Int63()%(repmax-rep.Min+1)
+		for i := int64(0); generateKeepGoing(i, torep, rep.Min, len(*out), options.threshold); i++ {
 			switch elem := rep.Element.(type) {
 			case ElemRulename:
 				rule := GetRule(elem.Name, g.Rulemap)
@@ -95,7 +102,7 @@ func generateAlt(rand rand.Source, g *Grammar, out *[]byte, alt Alternation, opt
 
 			case ElemCharVal:
 				for _, val := range elem.Values {
-					if !elem.Sensitive && (int(rand.Int63())%2) == 0 {
+					if !elem.Sensitive && (rand.Int63()%2) == 0 {
 						val = runeMax(val)
 					}
 					appendPtr(out, val)
@@ -113,7 +120,7 @@ func appendPtr(slc *[]byte, v ...rune) {
 	*slc = b
 }
 
-func generateKeepGoing(i, torep, minrep, lenout, threshold int) bool {
+func generateKeepGoing(i, torep, minrep int64, lenout, threshold int) bool {
 	// If can do no run and reached threshold, skip
 	if i == 0 && minrep == 0 && lenout >= threshold {
 		return false

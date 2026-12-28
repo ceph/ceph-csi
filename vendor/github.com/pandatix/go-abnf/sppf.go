@@ -52,8 +52,8 @@ type sgNT struct {
 	// parse time by a count carried in the GLL state (see addRepAlts), so the
 	// slot grammar stays O(1) in the repetition bound instead of unrolling it.
 	isRep  bool
-	repMin int
-	repMax int // inf (== -1) means unbounded
+	repMin int64
+	repMax int64 // inf (== -1) means unbounded
 }
 
 type slotGrammar struct {
@@ -624,8 +624,8 @@ func (p *gllParser) noteFail(i int, s ssym) {
 // nullable.
 func capRC(rc int, nt *sgNT) int {
 	next := rc + 1
-	if nt.repMax == inf && next > nt.repMin {
-		next = nt.repMin
+	if nt.repMax == inf && int64(next) > nt.repMin {
+		next = int(nt.repMin)
 	}
 	return next
 }
@@ -639,10 +639,10 @@ func capRC(rc int, nt *sgNT) int {
 // counts are kept distinct (no over-/under-counting via shared continuations).
 func (p *gllParser) addRepAlts(ntID int, v *gssNode, i, rc int) {
 	nt := p.sg.nts[ntID]
-	if rc >= nt.repMin {
+	if int64(rc) >= nt.repMin {
 		p.addAlt(slot{ntID, 0, 0}, v, i, rc) // stop: alt 0 == [eps]
 	}
-	if nt.repMax == inf || rc < nt.repMax {
+	if nt.repMax == inf || int64(rc) < nt.repMax {
 		p.addAlt(slot{ntID, 1, 0}, v, i, rc) // loop: alt 1 == [element, self]
 	}
 }

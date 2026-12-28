@@ -498,20 +498,23 @@ type bsrElem struct {
 type gssKey struct {
 	ret int
 	pos int
-	rc  int
+	rc  int64
 }
 
+// rc counts repetitions on 64 bits, for the bounds of the grammar to compile and
+// hold on every platform.
 type gnode struct {
 	ret     int
 	pos     int
-	rc      int
+	rc      int64
 	edges   []*gnode
 	edgeSet map[*gnode]bool
 }
 
 type desc struct {
-	L, i, rc int
-	u        *gnode
+	L, i int
+	rc   int64
+	u    *gnode
 }
 
 type parser struct {
@@ -551,7 +554,7 @@ func bytesEqual(a, b []byte) bool {
 	return true
 }
 
-func (p *parser) add(L int, u *gnode, i, rc int) {
+func (p *parser) add(L int, u *gnode, i int, rc int64) {
 	d := desc{L: L, i: i, rc: rc, u: u}
 	if p.seen[d] {
 		return
@@ -560,7 +563,7 @@ func (p *parser) add(L int, u *gnode, i, rc int) {
 	p.work = append(p.work, d)
 }
 
-func (p *parser) gssNodeFor(ret, pos, rc int) *gnode {
+func (p *parser) gssNodeFor(ret, pos int, rc int64) *gnode {
 	k := gssKey{ret, pos, rc}
 	if v, ok := p.gss[k]; ok {
 		return v
@@ -583,7 +586,7 @@ func (p *parser) record(L, l, k, r int) {
 	}
 }
 
-func (p *parser) create(ret int, u *gnode, i, rc int) *gnode {
+func (p *parser) create(ret int, u *gnode, i int, rc int64) *gnode {
 	v := p.gssNodeFor(ret, i, rc)
 	if !v.edgeSet[u] {
 		v.edgeSet[u] = true
