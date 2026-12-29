@@ -51,7 +51,7 @@ USER=csi-rbd
 POOL=csi
 ceph auth get-or-create --key-type=aes client.$USER \
   mgr "profile rbd pool=$POOL" \
-  osd "profile rbd pool=$POOL"
+  osd "profile rbd pool=$POOL" \
   mon "profile rbd"
 ```
 
