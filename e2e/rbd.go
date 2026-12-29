@@ -4291,6 +4291,17 @@ var _ = Describe("RBD", func() {
 			}
 		})
 
+		It("flatten children in different pools and namespaces", func() {
+			flattenDisabled, err := rbdFlattenDisabled(f)
+			Expect(err).NotTo(HaveOccurred())
+			if flattenDisabled {
+				Skip("RBD flattening is disabled by the DisableRBDFlatten feature gate")
+			}
+			withRBDChildFlattenLimits(f, func() {
+				validateChildFlattenLocations(f)
+			})
+		})
+
 		It("create rbd clones in different pool", func() {
 			clonePool := "clone-test"
 			// create pool for clones
