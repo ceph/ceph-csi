@@ -34,16 +34,16 @@ mon "allow r fsname=cephfs"
 ```
 
 To get more insights on capabilities of CephFS you can refer
-[this document](https://ceph.readthedocs.io/en/latest/cephfs/client-auth/)
+[this document](https://docs.ceph.com/en/latest/cephfs/client-auth/)
 
-## Command to a create user with required capabilities
+## Command to create a user with required capabilities
 
-`USER`, `POOL` and `FS_NAME` with `SUB_VOL` variables below is subject to
+`USER`, `POOL` and `FS_NAME` with `SUB_VOL` variables below are subject to
 change, please adjust them to your needs.
 
 ### create user for RBD
 
-The command for provisioner and node stage secret for rbd will be same as
+The command for provisioner and node stage secret for rbd will be the same as
 they have similar capability requirements.
 
 ```bash
@@ -51,7 +51,7 @@ USER=csi-rbd
 POOL=csi
 ceph auth get-or-create --key-type=aes client.$USER \
   mgr "profile rbd pool=$POOL" \
-  osd "profile rbd pool=$POOL"
+  osd "profile rbd pool=$POOL" \
   mon "profile rbd"
 ```
 
