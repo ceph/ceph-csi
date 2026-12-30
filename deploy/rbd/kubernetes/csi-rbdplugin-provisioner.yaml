@@ -101,6 +101,9 @@ spec:
               readOnly: true
             - name: ceph-csi-config
               mountPath: /etc/ceph-csi-config/
+            - name: ceph-csi-topology-config
+              mountPath: /etc/ceph-csi-topology/
+              readOnly: true
             - name: ceph-csi-encryption-kms-config
               mountPath: /etc/ceph-csi-encryption-kms-config/
             - name: keys-tmp-dir
@@ -231,6 +234,9 @@ spec:
           volumeMounts:
             - name: ceph-csi-config
               mountPath: /etc/ceph-csi-config/
+            - name: ceph-csi-topology-config
+              mountPath: /etc/ceph-csi-topology/
+              readOnly: true
             - name: keys-tmp-dir
               mountPath: /tmp/csi/keys
             - name: ceph-config
@@ -279,6 +285,10 @@ spec:
         - name: ceph-csi-config
           configMap:
             name: ceph-csi-config
+        - name: ceph-csi-topology-config
+          configMap:
+            name: ceph-csi-topology-config
+            optional: true
         - name: ceph-csi-encryption-kms-config
           configMap:
             name: ceph-csi-encryption-kms-config
