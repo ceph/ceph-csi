@@ -188,6 +188,9 @@ type rbdVolume struct {
 	TopologyPools       *[]util.TopologyConstrainedPool
 	TopologyRequirement *csi.TopologyRequirement
 	Topology            map[string]string
+	// A topology group member may serve more than one zone. Pool selection
+	// and journal lookups only update the single-pool Topology above.
+	AccessibleTopologies []*csi.Topology
 	// DataPool is where the data for images in `Pool` are stored, this is used as the `--data-pool`
 	// argument when the pool is created, and is not used anywhere else
 	DataPool           string

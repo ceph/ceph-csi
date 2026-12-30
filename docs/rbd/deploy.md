@@ -56,6 +56,7 @@ make image-cephcsi
 | `--timeout`              | `"3s"`                        | Probe timeout in seconds                                                                                                                                                                                                                                                             |
 | `--clustername`          | _empty_                       | Cluster name to set on RBD image                                                                                                                                                                                                                                                     |
 | `--domainlabels`         | _empty_                       | Kubernetes node labels to use as CSI domain labels for topology aware provisioning, should be a comma separated value (ex:= "failure-domain/region,failure-domain/zone")                                                                                                             |
+| `--topology-config` | `/etc/ceph-csi-topology/topology.json` | Path to the RBD topology group configuration. |
 | `--rbdhardmaxclonedepth` | `8`                           | Hard limit for maximum number of nested volume clones that are taken before a flatten occurs                                                                                                                                                                                         |
 | `--rbdsoftmaxclonedepth` | `4`                           | Soft limit for maximum number of nested volume clones that are taken before a flatten occurs                                                                                                                                                                                         |
 | `--skipforceflatten`     | `false`                       | skip image flattening on kernel < 5.2 which support mapping of rbd images which has the deep-flatten feature                                                                                                                                                                         |
@@ -71,8 +72,9 @@ make image-cephcsi
 
 | Parameter                                                                                           | Required             | Description                                                                                                                                                                                                                                                                                        |
 |-----------------------------------------------------------------------------------------------------|----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `clusterID`                                                                                         | yes                  | String representing a Ceph cluster, must be unique across all Ceph clusters in use for provisioning, cannot be greater than 36 bytes in length, and should remain immutable for the lifetime of the Ceph cluster in use                                                                            |
-| `pool`                                                                                              | yes                  | Ceph pool into which the RBD image shall be created                                                                                                                                                                                                                                                |
+| `clusterID` | For single-cluster classes | Unique, immutable Ceph cluster identifier of up to 36 bytes. |
+| `topologyGroup` | For multi-cluster classes | Name of a group in the [topology ConfigMap](#rbd-topology-groups). |
+| `pool` | Unless supplied by the selected member or `topologyConstrainedPools` | Ceph pool for the RBD image. |
 | `dataPool`                                                                                          | no                   | Ceph pool used for the data of the RBD images.                                                                                                                                                                                                                                                     |
 | `volumeNamePrefix`                                                                                  | no                   | Prefix to use for naming RBD images (defaults to `csi-vol-`).                                                                                                                                                                                                                                      |
 | `snapshotNamePrefix`                                                                                | no                   | Prefix to use for naming RBD snapshot images (defaults to `csi-snap-`).                                                                                                                                                                                                                            |
@@ -81,8 +83,10 @@ make image-cephcsi
 | `tryOtherMounters`                                                                                  | no                   | Specifies whether to try other mounters in case if the current mounter fails to mount the rbd image for any reason                                                                                                                                                                                 |
 | `mapOptions`                                                                                        | no                   | Map options to use when mapping rbd image. See [krbd](https://docs.ceph.com/docs/master/man/8/rbd/#kernel-rbd-krbd-options) and [nbd](https://docs.ceph.com/docs/master/man/8/rbd-nbd/#options) options.                                                                                           |
 | `unmapOptions`                                                                                      | no                   | Unmap options to use when unmapping rbd image. See [krbd](https://docs.ceph.com/docs/master/man/8/rbd/#kernel-rbd-krbd-options) and [nbd](https://docs.ceph.com/docs/master/man/8/rbd-nbd/#options) options.                                                                                       |
-| `csi.storage.k8s.io/provisioner-secret-name`, `csi.storage.k8s.io/node-stage-secret-name`           | yes (for Kubernetes) | name of the Kubernetes Secret object containing Ceph client credentials. Both parameters should have the same value                                                                                                                                                                                |
-| `csi.storage.k8s.io/provisioner-secret-namespace`, `csi.storage.k8s.io/node-stage-secret-namespace` | yes (for Kubernetes) | namespaces of the above Secret objects                                                                                                                                                                                                                                                             |
+| `csi.storage.k8s.io/provisioner-secret-name` | Single cluster | Name of the provisioning Secret. |
+| `csi.storage.k8s.io/provisioner-secret-namespace` | Single cluster | Namespace of the provisioning Secret. |
+| `csi.storage.k8s.io/node-stage-secret-name` | Single cluster | Name of the node staging Secret. |
+| `csi.storage.k8s.io/node-stage-secret-namespace` | Single cluster | Namespace of the node staging Secret. |
 | `mounter`                                                                                           | no                   | if set to `rbd-nbd`, use `rbd-nbd` on nodes that have `rbd-nbd` and `nbd` kernel modules to map rbd images                                                                                                                                                                                         |
 | `encrypted`                                                                                         | no                   | disabled by default, use `"true"` to enable either LUKS or fscrypt encryption on PVC and `"false"` to disable it. **Do not change for existing storageclasses**                                                                                                                                                      |
 | `encryptionSectorSize`                                                                              | no                   | set the sector size that is used to perform I/O. Size must be a power of two and in between 512 and 4096. Typical values are 4096 and 512.                                                                   |
@@ -125,8 +129,120 @@ provisioning.
 
 **Required secrets:**
 
-User credentials, with required access to the pool being used in the storage class,
-is required for provisioning new RBD images.
+Provisioning requires Ceph credentials with access to the selected pool.
+Single-cluster classes reference Secrets through the class parameters.
+Topology groups specify the Secrets for each cluster in the topology ConfigMap.
+
+## RBD topology groups
+
+Use a topology group when a Kubernetes cluster spans multiple zones served by
+independent Ceph clusters. One StorageClass can then provision an RBD image
+on the cluster serving the node selected for the consuming Pod. Volumes stay
+on their original cluster. If that cluster is unavailable, its volumes cannot
+fail over to another cluster through the topology group.
+
+Only the [Kubernetes YAML manifests](../../deploy/rbd/kubernetes) currently
+support RBD topology groups.
+
+1. Register each Ceph cluster and its monitors in `ceph-csi-config` using a
+   unique, stable `clusterID`. Create the required pools and separate
+   [RBD Secrets](../../examples/rbd/secret.yaml) for provisioning and node
+   staging on each cluster. Give the node user only the Ceph capabilities it
+   needs to map and mount the images.
+1. Label every node running the RBD node plugin with
+   `topology.kubernetes.io/zone` and pass
+   `--domainlabels=topology.kubernetes.io/zone` to the node plugin. Keep
+   `--immediate-topology=false` on the external provisioner.
+1. Create the [topology ConfigMap](../../examples/rbd/topology-config-map.yaml)
+   in the driver namespace. Both the RBD controller and node plugin mount its
+   directory read-only at `/etc/ceph-csi-topology/`. The mount is optional for
+   single-cluster deployments. When customizing the deployment, mount the
+   directory without `subPath` so Kubernetes can propagate ConfigMap updates.
+1. Create a [StorageClass](../../examples/rbd/topology-storageclass.yaml)
+   with `volumeBindingMode: WaitForFirstConsumer` and `parameters.topologyGroup`.
+   Omit `clusterID`, `topologyConstrainedPools` and all class-level
+   `csi.storage.k8s.io/*-secret-*` parameters. A PVC waits for a consuming Pod
+   before provisioning begins.
+
+The example group `zones` maps `zone-a` to `cluster-a` and `zone-b` to
+`cluster-b`. Both members omit `pool` and `dataPool`, so they inherit these
+settings from the StorageClass. The example StorageClass sets `pool` to
+`replicapool` and leaves `dataPool` unset.
+
+Use unprefixed keys such as `zone` in `topologyDomainLabels`. Each entry is
+an alternative. All labels within one entry must match. The driver uses the
+first preferred topology, or the sole requisite topology if no preference
+was supplied. Exactly one member must match. If no member matches or several
+members match, provisioning fails. Check the resulting PV's
+`spec.csi.volumeAttributes.clusterID` and `spec.nodeAffinity` to verify the
+selected cluster and its accessible zones.
+
+### Credentials and snapshots
+
+Set both `name` and `namespace` on each Secret reference. The RBD controller
+uses `provisionerSecretRef` and the node plugin uses `nodeStageSecretRef`.
+Provisioning checks the node-stage reference before reserving an image.
+Only the node plugin reads the node-stage Secret during staging.
+If a cluster appears in multiple groups, use the same pair of references
+everywhere. Existing volumes can be staged, expanded and deleted after a
+group rename as long as their `clusterID` and Secret references remain
+available in a group. Update the classes used for new requests separately.
+
+The driver uses credentials supplied in a request first. For operations such
+as deletion and expansion, a request without credentials uses the
+`provisionerSecretRef` configured for the `clusterID` in the volume or snapshot
+ID. This also applies to single-cluster volumes and snapshots that share that
+`clusterID`, because these requests carry no StorageClass information.
+`NodeStageVolume` only looks up `nodeStageSecretRef` when the volume context
+contains `topologyGroup` and the request has no credentials.
+
+The bundled ClusterRoles already allow Secret reads. To restrict access in a
+custom deployment, replace broad Secret grants with a Role per service account
+in each Secret namespace. Grant `get` on `secrets` with `resourceNames` limited
+to the Secrets each account needs. Reading topology credentials does not
+require `list` or `watch`. Account for other features such as encryption when
+changing permissions. Restrict write access to both ConfigMaps to trusted
+storage administrators.
+
+Keep each cluster's configuration and Secret references available as long as
+volumes or snapshots still use it. Avoid changing the mapping while a
+provisioning request is in progress or retrying.
+
+After installing the snapshot CRDs and controllers, set `topologyGroup` on
+the [snapshot classes](../../examples/rbd/topology-snapshotclasses.yaml).
+Snapshots stay on the source cluster. All volumes in a group snapshot must
+belong to the same cluster. For a clone or restore, schedule the consuming
+Pod in a zone served by the source cluster, for example with a `nodeSelector`.
+You can clone a single-cluster volume or restore a single-cluster snapshot
+into a topology StorageClass when the selected `clusterID` matches the source
+and the provisioning credentials allow access to it.
+
+### Publish credentials
+
+Topology classes omit class-level Secret parameters. For features that use
+publish credentials, add the relevant references to the `rbd` section of
+**each cluster in `ceph-csi-config`**. The example shows one cluster entry.
+
+```json
+{
+  "clusterID": "cluster-a",
+  "monitors": ["mon-a:6789"],
+  "rbd": {
+    "controllerPublishSecretRef": {"name": "rbd-controller-publish-a", "namespace": "default"},
+    "nodePublishSecretRef": {"name": "rbd-node-publish-a", "namespace": "default"}
+  }
+}
+```
+
+* Set `controllerPublishSecretRef` for ServiceAccount restrictions and node
+  fencing. Without it, the controller skips reading the allowed ServiceAccounts
+  at publish time and skips user ID mapping cleanup and fencing at unpublish.
+  ServiceAccount enforcement also requires `podInfoOnMount: true`.
+* Set `nodePublishSecretRef` for cgroup QoS. The node plugin uses it to read
+  QoS metadata from the image.
+
+Publish operations do not reuse the provisioning or staging Secrets from the
+topology ConfigMap.
 
 ## Deployment with Kubernetes
 
@@ -382,10 +498,10 @@ in the volume context during `NodePublishVolume`.
 Without this, the restriction cannot be enforced and
 all mounts are allowed.
 
-This feature requires controller-publish-secret set in storageclass
-for newer PVCs. For existing PVCs, the workaround mentioned
-[here](../design/proposals/non-graceful-node-shutdown.md#workaround-for-older-pvs)
-can be used.
+Configure the controller publish Secret in the single-cluster StorageClass
+or set [publish credentials](#publish-credentials) per cluster in
+`ceph-csi-config`. Use the per-cluster setting for topology classes and
+[older PVs](../design/proposals/non-graceful-node-shutdown.md#workaround-for-older-pvs).
 
 ### Setting the restriction on an RBD image
 

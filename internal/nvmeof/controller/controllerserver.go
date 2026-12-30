@@ -470,6 +470,10 @@ func (cs *Server) CreateSnapshot(
 	}
 
 	// create snapshot is handled by rbd backend server
+	if _, ok := req.GetParameters()[util.TopologyGroupKey]; ok {
+		return nil, status.Error(codes.InvalidArgument, "topologyGroup is not supported for NVMe-oF")
+	}
+
 	return cs.backendServer.CreateSnapshot(ctx, req)
 }
 
@@ -503,6 +507,10 @@ func (cs *Server) CreateVolumeGroupSnapshot(
 	ctx context.Context,
 	req *csi.CreateVolumeGroupSnapshotRequest,
 ) (*csi.CreateVolumeGroupSnapshotResponse, error) {
+	if _, ok := req.GetParameters()[util.TopologyGroupKey]; ok {
+		return nil, status.Error(codes.InvalidArgument, "topologyGroup is not supported for NVMe-oF")
+	}
+
 	return cs.backendGroupServer.CreateVolumeGroupSnapshot(ctx, req)
 }
 
@@ -537,6 +545,9 @@ func validateDHCHAPParameter(dhchapMode string) error {
 func validateCreateVolumeRequest(req *csi.CreateVolumeRequest) error {
 	// Validate required parameters
 	params := req.GetParameters()
+	if _, ok := params[util.TopologyGroupKey]; ok {
+		return errors.New("topologyGroup is not supported for NVMe-oF")
+	}
 	if params["nvmeofGatewayAddress"] == "" {
 		return errors.New("missing required parameter nvmeofGatewayAddress")
 	}

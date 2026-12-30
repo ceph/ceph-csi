@@ -1,0 +1,14 @@
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: csi-rbd-zones
+provisioner: rbd.csi.ceph.com
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  # The selected member supplies the clusterID and Secret references.
+  topologyGroup: zones
+  pool: replicapool
+  imageFeatures: layering
+allowVolumeExpansion: true
+reclaimPolicy: Delete

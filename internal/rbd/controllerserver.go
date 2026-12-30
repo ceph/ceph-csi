@@ -81,19 +81,8 @@ func (cs *ControllerServer) validateVolumeReq(ctx context.Context, req *csi.Crea
 		return status.Error(codes.InvalidArgument, "volume Capabilities cannot be empty")
 	}
 	options := req.GetParameters()
-	if value, ok := options["clusterID"]; !ok || value == "" {
-		return status.Error(codes.InvalidArgument, "empty cluster ID to provision volume from")
-	}
-	poolValue, poolOK := options["pool"]
-	topologyConstrainedPoolsValue, topologyOK := options["topologyConstrainedPools"]
-	if !poolOK {
-		if topologyOK && topologyConstrainedPoolsValue == "" {
-			return status.Error(codes.InvalidArgument, "empty pool name or topologyConstrainedPools to provision volume")
-		} else if !topologyOK {
-			return status.Error(codes.InvalidArgument, "missing or empty pool name to provision volume from")
-		}
-	} else if poolValue == "" {
-		return status.Error(codes.InvalidArgument, "missing or empty pool name to provision volume from")
+	if err := validateVolumePlacement(options); err != nil {
+		return err
 	}
 	if value, ok := options["dataPool"]; ok && value == "" {
 		return status.Error(codes.InvalidArgument, "empty datapool name to provision volume from")
@@ -114,6 +103,30 @@ func (cs *ControllerServer) validateVolumeReq(ctx context.Context, req *csi.Crea
 	err = validateStriping(req.GetParameters())
 	if err != nil {
 		return status.Error(codes.InvalidArgument, err.Error())
+	}
+
+	return nil
+}
+
+func validateVolumePlacement(options map[string]string) error {
+	_, hasGroup := options[util.TopologyGroupKey]
+	if hasGroup {
+		if err := validateTopologyGroup(options); err != nil {
+			return err
+		}
+	} else if options[util.ClusterIDKey] == "" {
+		return status.Error(codes.InvalidArgument, "empty cluster ID to provision volume from")
+	}
+	poolValue, poolOK := options["pool"]
+	topologyConstrainedPoolsValue, topologyOK := options["topologyConstrainedPools"]
+	if !poolOK {
+		if topologyOK && topologyConstrainedPoolsValue == "" {
+			return status.Error(codes.InvalidArgument, "empty pool name or topologyConstrainedPools to provision volume")
+		} else if !topologyOK && !hasGroup {
+			return status.Error(codes.InvalidArgument, "missing or empty pool name to provision volume from")
+		}
+	} else if poolValue == "" {
+		return status.Error(codes.InvalidArgument, "missing or empty pool name to provision volume from")
 	}
 
 	return nil
@@ -358,7 +371,9 @@ func (rbdVol *rbdVolume) ToCSI(ctx context.Context) (*csi.Volume, error) {
 		vol.VolumeContext["dataPool"] = rbdVol.DataPool
 	}
 
-	if rbdVol.Topology != nil {
+	if len(rbdVol.AccessibleTopologies) > 0 {
+		vol.AccessibleTopology = rbdVol.AccessibleTopologies
+	} else if rbdVol.Topology != nil {
 		vol.AccessibleTopology = []*csi.Topology{
 			{
 				Segments: rbdVol.Topology,
@@ -445,6 +460,11 @@ func (cs *ControllerServer) CreateVolume(
 		return nil, err
 	}
 
+	req, accessible, err := resolveVolumeTopology(req, cs.Driver.GetName())
+	if err != nil {
+		return nil, err
+	}
+
 	// TODO: create/get a connection from the ConnPool, and do not pass the
 	// credentials to any of the utility functions.
 
@@ -458,6 +478,7 @@ func (cs *ControllerServer) CreateVolume(
 		return nil, err
 	}
 	defer rbdVol.Destroy(ctx)
+	rbdVol.AccessibleTopologies = accessible
 	// Existence and conflict checks
 	if acquired := cs.VolumeLocks.TryAcquire(req.GetName()); !acquired {
 		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, req.GetName())
@@ -1155,7 +1176,11 @@ func (cs *ControllerServer) DeleteVolume(
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	cr, err := util.NewUserCredentialsWithMigration(req.GetSecrets())
+	secrets, err := resolveSecretsForID(req.GetSecrets(), volumeID)
+	if err != nil {
+		return nil, err
+	}
+	cr, err := util.NewUserCredentialsWithMigration(secrets)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
@@ -1190,7 +1215,7 @@ func (cs *ControllerServer) DeleteVolume(
 		return &csi.DeleteVolumeResponse{}, nil
 	}
 
-	rbdVol, err := GenVolFromVolID(ctx, volumeID, cr, req.GetSecrets())
+	rbdVol, err := GenVolFromVolID(ctx, volumeID, cr, secrets)
 	defer rbdVol.Destroy(ctx)
 	if err != nil {
 		return cs.checkErrAndUndoReserve(ctx, err, volumeID, rbdVol, cr)
@@ -1334,14 +1359,20 @@ func (cs *ControllerServer) CreateSnapshot(
 		return nil, err
 	}
 
-	cr, err := util.NewUserCredentials(req.GetSecrets())
+	params, secrets, err := resolveSnapshotParameters(
+		ctx, req.GetParameters(), req.GetSecrets(), []string{req.GetSourceVolumeId()})
+	if err != nil {
+		return nil, err
+	}
+
+	cr, err := util.NewUserCredentials(secrets)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	defer cr.DeleteCredentials()
 
 	// Fetch source volume information
-	rbdVol, err := GenVolFromVolID(ctx, req.GetSourceVolumeId(), cr, req.GetSecrets())
+	rbdVol, err := GenVolFromVolID(ctx, req.GetSourceVolumeId(), cr, secrets)
 	defer rbdVol.Destroy(ctx)
 	if err != nil {
 		switch {
@@ -1366,7 +1397,7 @@ func (cs *ControllerServer) CreateSnapshot(
 			req.GetSourceVolumeId())
 	}
 
-	rbdSnap, err := genSnapFromOptions(ctx, rbdVol, req.GetParameters())
+	rbdSnap, err := genSnapFromOptions(ctx, rbdVol, params)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -1401,7 +1432,7 @@ func (cs *ControllerServer) CreateSnapshot(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	if found {
-		return cloneFromSnapshot(ctx, rbdVol, rbdSnap, cr, req.GetParameters())
+		return cloneFromSnapshot(ctx, rbdVol, rbdSnap, cr, params)
 	}
 
 	err = rbdVol.PrepareVolumeForSnapshot(ctx, cr)
@@ -1455,7 +1486,7 @@ func (cs *ControllerServer) CreateSnapshot(
 	}
 	// Set snapshot-name/snapshot-namespace/snapshotcontent-name details
 	// on RBD backend image as metadata on create
-	metadata := k8s.GetSnapshotMetadata(req.GetParameters())
+	metadata := k8s.GetSnapshotMetadata(params)
 	err = rbdVol.setAllMetadata(metadata)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -1661,16 +1692,20 @@ func (cs *ControllerServer) DeleteSnapshot(
 		return nil, err
 	}
 
-	cr, err := util.NewUserCredentials(req.GetSecrets())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-	defer cr.DeleteCredentials()
-
 	snapshotID := req.GetSnapshotId()
 	if snapshotID == "" {
 		return nil, status.Error(codes.InvalidArgument, "snapshot ID cannot be empty")
 	}
+
+	secrets, err := resolveSecretsForID(req.GetSecrets(), snapshotID)
+	if err != nil {
+		return nil, err
+	}
+	cr, err := util.NewUserCredentials(secrets)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+	defer cr.DeleteCredentials()
 
 	if acquired := cs.SnapshotLocks.TryAcquire(snapshotID); !acquired {
 		log.ErrorLog(ctx, util.SnapshotOperationAlreadyExistsFmt, snapshotID)
@@ -1687,7 +1722,7 @@ func (cs *ControllerServer) DeleteSnapshot(
 	}
 	defer cs.OperationLocks.ReleaseDeleteLock(snapshotID)
 
-	rbdSnap, err := genSnapFromSnapID(ctx, snapshotID, cr, req.GetSecrets())
+	rbdSnap, err := genSnapFromSnapID(ctx, snapshotID, cr, secrets)
 	if err != nil {
 		rbdSnap.Destroy(ctx)
 
@@ -1812,12 +1847,16 @@ func (cs *ControllerServer) ControllerExpandVolume(
 	}
 	defer cs.VolumeLocks.Release(volID)
 
-	cr, err := util.NewUserCredentialsWithMigration(req.GetSecrets())
+	secrets, err := resolveSecretsForID(req.GetSecrets(), volID)
+	if err != nil {
+		return nil, err
+	}
+	cr, err := util.NewUserCredentialsWithMigration(secrets)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 	defer cr.DeleteCredentials()
-	rbdVol, err := genVolFromVolIDWithMigration(ctx, volID, cr, req.GetSecrets())
+	rbdVol, err := genVolFromVolIDWithMigration(ctx, volID, cr, secrets)
 	if err != nil {
 		switch {
 		case errors.Is(err, rbderrors.ErrImageNotFound):
@@ -2187,12 +2226,16 @@ func (cs *ControllerServer) ControllerModifyVolume(
 	}
 	defer cs.VolumeLocks.Release(volID)
 
-	cr, err := util.NewUserCredentialsWithMigration(req.GetSecrets())
+	secrets, err := resolveSecretsForID(req.GetSecrets(), volID)
+	if err != nil {
+		return nil, err
+	}
+	cr, err := util.NewUserCredentialsWithMigration(secrets)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 	defer cr.DeleteCredentials()
-	rbdVol, err := genVolFromVolIDWithMigration(ctx, volID, cr, req.GetSecrets())
+	rbdVol, err := genVolFromVolIDWithMigration(ctx, volID, cr, secrets)
 	if err != nil {
 		switch {
 		case errors.Is(err, rbderrors.ErrImageNotFound):

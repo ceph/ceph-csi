@@ -343,6 +343,18 @@ func (rv *rbdVolume) appendReadAffinityMapOptions(readAffinityMapOptions string)
 	}
 }
 
+func prepareNodeStageRequest(req *csi.NodeStageVolumeRequest) (*csi.NodeStageVolumeRequest, error) {
+	resolved, err := resolveNodeStageRequest(req)
+	if err != nil {
+		return nil, err
+	}
+	if err = util.ValidateNodeStageVolumeRequest(resolved); err != nil {
+		return nil, err
+	}
+
+	return resolved, nil
+}
+
 // NodeStageVolume mounts the volume to a staging path on the node.
 // Implementation notes:
 // - stagingTargetPath is the directory passed in the request where the volume needs to be staged
@@ -360,8 +372,8 @@ func (ns *NodeServer) NodeStageVolume(
 	ctx context.Context,
 	req *csi.NodeStageVolumeRequest,
 ) (*csi.NodeStageVolumeResponse, error) {
-	var err error
-	if err = util.ValidateNodeStageVolumeRequest(req); err != nil {
+	req, err := prepareNodeStageRequest(req)
+	if err != nil {
 		return nil, err
 	}
 
