@@ -1,0 +1,20 @@
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: csi-rbd-zones-snapclass
+driver: rbd.csi.ceph.com
+parameters:
+  topologyGroup: zones
+deletionPolicy: Delete
+---
+apiVersion: groupsnapshot.storage.k8s.io/v1
+kind: VolumeGroupSnapshotClass
+metadata:
+  name: csi-rbd-zones-groupsnapclass
+driver: rbd.csi.ceph.com
+parameters:
+  # All source volumes must belong to the same Ceph cluster.
+  topologyGroup: zones
+  pool: replicapool
+deletionPolicy: Delete

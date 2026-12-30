@@ -1,0 +1,43 @@
+---
+# Create this ConfigMap in the RBD driver namespace. Both cluster IDs must
+# already exist in ceph-csi-config. Replace the Secret references as needed.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ceph-csi-topology-config
+  namespace: ceph-csi-operator-system
+data:
+  topology.json: |-
+    {
+      "topologyGroups": [
+        {
+          "name": "zones",
+          "members": [
+            {
+              "clusterID": "cluster-a",
+              "topologyDomainLabels": [{"zone": "zone-a"}],
+              "provisionerSecretRef": {
+                "name": "rbd-provisioner-a",
+                "namespace": "ceph-csi-operator-system"
+              },
+              "nodeStageSecretRef": {
+                "name": "rbd-node-a",
+                "namespace": "ceph-csi-operator-system"
+              }
+            },
+            {
+              "clusterID": "cluster-b",
+              "topologyDomainLabels": [{"zone": "zone-b"}],
+              "provisionerSecretRef": {
+                "name": "rbd-provisioner-b",
+                "namespace": "ceph-csi-operator-system"
+              },
+              "nodeStageSecretRef": {
+                "name": "rbd-node-b",
+                "namespace": "ceph-csi-operator-system"
+              }
+            }
+          ]
+        }
+      ]
+    }
