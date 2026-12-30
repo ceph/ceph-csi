@@ -75,6 +75,126 @@ func setupRBDTopology(t *testing.T) {
 	}
 }
 
+func TestValidateTopologyVolume(t *testing.T) {
+	t.Parallel()
+	driver := csicommon.NewCSIDriver("rbd.csi.ceph.com", "v1", "node", "default", false)
+	driver.AddControllerServiceCapabilities([]csi.ControllerServiceCapability_RPC_Type{
+		csi.ControllerServiceCapability_RPC_CREATE_DELETE_VOLUME,
+	})
+	cs := &ControllerServer{DefaultControllerServer: csicommon.NewDefaultControllerServer(driver)}
+	req := &csi.CreateVolumeRequest{
+		Name:               "pvc-1",
+		VolumeCapabilities: []*csi.VolumeCapability{{}},
+	}
+	for _, params := range []map[string]string{
+		{"pool": "default"},
+		{"topologyGroup": ""},
+		{"topologyGroup": "zones", "clusterID": "a", "pool": "default"},
+		{"topologyGroup": "zones", "topologyConstrainedPools": "[]"},
+	} {
+		req.Parameters = params
+		require.Equal(t, codes.InvalidArgument, status.Code(cs.validateVolumeReq(t.Context(), req)))
+	}
+	// A member can supply the pool after selection.
+	req.Parameters = map[string]string{"topologyGroup": "zones"}
+	require.NoError(t, cs.validateVolumeReq(t.Context(), req))
+	_, err := cs.CreateVolume(t.Context(), req)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+	require.ErrorContains(t, err, "WaitForFirstConsumer")
+
+	req.Parameters = map[string]string{"clusterID": "legacy", "pool": "pool"}
+	require.NoError(t, cs.validateVolumeReq(t.Context(), req))
+	resolved, accessible, err := resolveVolumeTopology(req, driver.GetName())
+	require.NoError(t, err)
+	require.Same(t, req, resolved)
+	require.Nil(t, accessible)
+}
+
+//nolint:paralleltest // setupRBDTopology replaces config paths and the Secret reader
+func TestRBDTopologyPlacement(t *testing.T) {
+	setupRBDTopology(t)
+	const driver = "custom.rbd.csi.ceph.com"
+	const zoneKey = "topology." + driver + "/zone"
+	target := &csi.Topology{Segments: map[string]string{zoneKey: "zone-a"}}
+	req := &csi.CreateVolumeRequest{
+		Parameters:                map[string]string{"topologyGroup": "zones", "pool": "default", "dataPool": "data"},
+		AccessibilityRequirements: &csi.TopologyRequirement{Preferred: []*csi.Topology{target}},
+	}
+
+	resolved, accessible, err := resolveVolumeTopology(req, driver)
+	require.NoError(t, err)
+	require.NotContains(t, req.GetParameters(), "clusterID")
+	require.Empty(t, req.GetSecrets())
+	require.Equal(t, "cluster-a", resolved.GetParameters()["clusterID"])
+	require.Equal(t, "pool-a", resolved.GetParameters()["pool"])
+	require.Equal(t, "data-a", resolved.GetParameters()["dataPool"])
+	require.Equal(t, "controller-a", resolved.GetSecrets()["userID"])
+	require.Len(t, accessible, 1)
+
+	req.Secrets = map[string]string{"userID": "supplied"}
+	resolved, _, err = resolveVolumeTopology(req, driver)
+	require.NoError(t, err)
+	require.Equal(t, "supplied", resolved.GetSecrets()["userID"])
+	require.Equal(t, "pool-a", resolved.GetParameters()["pool"])
+	require.Equal(t, "default", req.GetParameters()["pool"])
+	require.NotContains(t, req.GetParameters(), util.ClusterIDKey)
+	req.Secrets = nil
+
+	target.Segments[zoneKey] = "zone-c"
+	resolved, accessible, err = resolveVolumeTopology(req, driver)
+	require.NoError(t, err)
+	require.Equal(t, "controller-b", resolved.GetSecrets()["userID"])
+	require.Equal(t, "default", resolved.GetParameters()["pool"])
+	require.Equal(t, "data", resolved.GetParameters()["dataPool"])
+
+	id := testRBDCSIID(t, "cluster-b", 1)
+	vol := &rbdVolume{
+		rbdImage:             rbdImage{VolID: id, Pool: "default", JournalPool: "default", RbdImageName: "image"},
+		AccessibleTopologies: accessible,
+	}
+	resp, err := buildCreateVolumeResponse(t.Context(), resolved, vol)
+	require.NoError(t, err)
+	attrs := resp.GetVolume().GetVolumeContext()
+	require.Equal(t, "cluster-b", attrs["clusterID"])
+	require.NotContains(t, attrs, "userKey")
+	zones := resp.GetVolume().GetAccessibleTopology()
+	require.Len(t, zones, 2)
+	require.Equal(t, "zone-b", zones[0].GetSegments()[zoneKey])
+	require.Equal(t, "zone-c", zones[1].GetSegments()[zoneKey])
+
+	stage := &csi.NodeStageVolumeRequest{VolumeId: id, VolumeContext: attrs}
+	staged, err := resolveNodeStageRequest(stage)
+	require.NoError(t, err)
+	require.Equal(t, "node-b", staged.GetSecrets()["userID"])
+	require.Empty(t, stage.GetSecrets())
+	attrs["topologyGroup"] = "retired-group"
+	staged, err = resolveNodeStageRequest(stage)
+	require.NoError(t, err)
+	require.Equal(t, "node-b", staged.GetSecrets()["userID"])
+	attrs["clusterID"] = "cluster-a"
+	_, err = resolveNodeStageRequest(stage)
+	require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+	delete(req.GetParameters(), "pool")
+	_, _, err = resolveVolumeTopology(req, driver)
+	require.ErrorContains(t, err, "missing pool")
+}
+
+func TestValidateSourceCluster(t *testing.T) {
+	t.Parallel()
+	id := testRBDCSIID(t, "cluster-a", 1)
+	for _, source := range []*csi.VolumeContentSource{
+		{Type: &csi.VolumeContentSource_Volume{Volume: &csi.VolumeContentSource_VolumeSource{VolumeId: id}}},
+		{Type: &csi.VolumeContentSource_Snapshot{Snapshot: &csi.VolumeContentSource_SnapshotSource{SnapshotId: id}}},
+	} {
+		require.NoError(t, validateSourceCluster(source, "cluster-a"))
+		err := validateSourceCluster(source, "cluster-b")
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		require.ErrorContains(t, err, "cluster-a")
+		require.ErrorContains(t, err, "cluster-b")
+	}
+}
+
 //nolint:paralleltest // setupRBDTopology replaces config paths and the Secret reader
 func TestRBDTopologyCredentials(t *testing.T) {
 	setupRBDTopology(t)
@@ -156,4 +276,33 @@ func TestLegacyVolumeSharingTopologyCluster(t *testing.T) {
 	unchanged, err = resolveNodeStageRequest(stage)
 	require.NoError(t, err)
 	require.Same(t, stage, unchanged)
+}
+
+//nolint:paralleltest // setupRBDTopology replaces config paths and the Secret reader
+func TestTopologyCreateRequiresStageReference(t *testing.T) {
+	setupRBDTopology(t)
+	const config = `{"topologyGroups":[{"name":"zones","members":[{
+		"clusterID":"cluster-a","topologyDomainLabels":[{"zone":"a"}],
+		"provisionerSecretRef":{"name":"controller-a","namespace":"csi"}
+	}]}]}`
+	require.NoError(t, os.WriteFile(util.TopologyConfigFile, []byte(config), 0o600))
+	getTopologySecret = func(_, _ string) (map[string]string, error) {
+		t.Fatal("check references before reading any credentials")
+
+		return nil, nil
+	}
+	req := &csi.CreateVolumeRequest{
+		Parameters: map[string]string{util.TopologyGroupKey: "zones", "pool": "pool-a"},
+		AccessibilityRequirements: &csi.TopologyRequirement{
+			Preferred: []*csi.Topology{{Segments: map[string]string{"zone": "a"}}},
+		},
+	}
+	_, _, err := resolveVolumeTopology(req, "rbd.csi.ceph.com")
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	require.ErrorContains(t, err, "node-stage")
+
+	req.Secrets = map[string]string{"userID": "sidecar"}
+	_, _, err = resolveVolumeTopology(req, "rbd.csi.ceph.com")
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+	require.ErrorContains(t, err, "node-stage")
 }

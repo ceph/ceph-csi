@@ -28,6 +28,22 @@ import (
 	"github.com/ceph/ceph-csi/internal/util/k8s"
 )
 
+// validateTopologyGroup checks the mutually exclusive placement options when
+// the class specifies topologyGroup.
+func validateTopologyGroup(parameters map[string]string) error {
+	if parameters[util.TopologyGroupKey] == "" {
+		return status.Error(codes.InvalidArgument, "topologyGroup cannot be empty")
+	}
+	if _, ok := parameters[util.ClusterIDKey]; ok {
+		return status.Error(codes.InvalidArgument, "cannot specify both clusterID and topologyGroup")
+	}
+	if _, ok := parameters["topologyConstrainedPools"]; ok {
+		return status.Error(codes.InvalidArgument, "cannot combine topologyGroup with topologyConstrainedPools")
+	}
+
+	return nil
+}
+
 func sourceClusterID(id string) (string, error) {
 	var vi util.CSIIdentifier
 	if err := vi.DecomposeCSIID(id); err != nil {
@@ -38,6 +54,74 @@ func sourceClusterID(id string) (string, error) {
 	}
 
 	return vi.ClusterID, nil
+}
+
+// Check the source before opening a connection with the target cluster's credentials.
+func validateSourceCluster(source *csi.VolumeContentSource, clusterID string) error {
+	if source == nil {
+		return nil
+	}
+	id := source.GetVolume().GetVolumeId()
+	if source.GetSnapshot() != nil {
+		id = source.GetSnapshot().GetSnapshotId()
+	}
+	sourceCluster, err := sourceClusterID(id)
+	if err != nil {
+		return err
+	}
+	if sourceCluster != clusterID {
+		return status.Errorf(codes.InvalidArgument,
+			"source is in cluster %q, requested topology selects cluster %q", sourceCluster, clusterID)
+	}
+
+	return nil
+}
+
+// resolveVolumeTopology converts the selected member into a concrete RBD
+// request so that KMS, journaling and the PV all use the same cluster and pools.
+func resolveVolumeTopology(
+	req *csi.CreateVolumeRequest,
+	driverName string,
+) (*csi.CreateVolumeRequest, []*csi.Topology, error) {
+	group, ok := req.GetParameters()[util.TopologyGroupKey]
+	if !ok {
+		return req, nil, nil
+	}
+
+	member, accessible, err := util.SelectClusterByTopology(group, driverName, req.GetAccessibilityRequirements())
+	if err != nil {
+		return nil, nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	if err = validateSourceCluster(req.GetVolumeContentSource(), member.ClusterID); err != nil {
+		return nil, nil, err
+	}
+
+	resolved := proto.CloneOf(req)
+	resolved.Parameters[util.ClusterIDKey] = member.ClusterID
+	if member.Pool != "" {
+		resolved.Parameters["pool"] = member.Pool
+	}
+	if member.DataPool != "" {
+		resolved.Parameters["dataPool"] = member.DataPool
+	}
+	if resolved.GetParameters()["pool"] == "" {
+		return nil, nil, status.Errorf(codes.InvalidArgument, "missing pool for cluster %q", member.ClusterID)
+	}
+
+	// Credentials supplied for CreateVolume do not cover NodeStageVolume.
+	// Only the node plugin reads the node-stage Secret.
+	if member.NodeStageSecretRef == nil {
+		return nil, nil, status.Errorf(codes.FailedPrecondition,
+			"missing node-stage secret reference for cluster %q", member.ClusterID)
+	}
+	if len(req.GetSecrets()) == 0 {
+		resolved.Secrets, err = readTopologySecret(member.ProvisionerSecretRef, member.ClusterID, false)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+
+	return resolved, accessible, nil
 }
 
 // resolveSecretsForID uses request credentials first so legacy IDs can bypass

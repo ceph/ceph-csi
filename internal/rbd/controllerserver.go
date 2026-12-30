@@ -81,19 +81,8 @@ func (cs *ControllerServer) validateVolumeReq(ctx context.Context, req *csi.Crea
 		return status.Error(codes.InvalidArgument, "volume Capabilities cannot be empty")
 	}
 	options := req.GetParameters()
-	if value, ok := options["clusterID"]; !ok || value == "" {
-		return status.Error(codes.InvalidArgument, "empty cluster ID to provision volume from")
-	}
-	poolValue, poolOK := options["pool"]
-	topologyConstrainedPoolsValue, topologyOK := options["topologyConstrainedPools"]
-	if !poolOK {
-		if topologyOK && topologyConstrainedPoolsValue == "" {
-			return status.Error(codes.InvalidArgument, "empty pool name or topologyConstrainedPools to provision volume")
-		} else if !topologyOK {
-			return status.Error(codes.InvalidArgument, "missing or empty pool name to provision volume from")
-		}
-	} else if poolValue == "" {
-		return status.Error(codes.InvalidArgument, "missing or empty pool name to provision volume from")
+	if err := validateVolumePlacement(options); err != nil {
+		return err
 	}
 	if value, ok := options["dataPool"]; ok && value == "" {
 		return status.Error(codes.InvalidArgument, "empty datapool name to provision volume from")
@@ -114,6 +103,30 @@ func (cs *ControllerServer) validateVolumeReq(ctx context.Context, req *csi.Crea
 	err = validateStriping(req.GetParameters())
 	if err != nil {
 		return status.Error(codes.InvalidArgument, err.Error())
+	}
+
+	return nil
+}
+
+func validateVolumePlacement(options map[string]string) error {
+	_, hasGroup := options[util.TopologyGroupKey]
+	if hasGroup {
+		if err := validateTopologyGroup(options); err != nil {
+			return err
+		}
+	} else if options[util.ClusterIDKey] == "" {
+		return status.Error(codes.InvalidArgument, "empty cluster ID to provision volume from")
+	}
+	poolValue, poolOK := options["pool"]
+	topologyConstrainedPoolsValue, topologyOK := options["topologyConstrainedPools"]
+	if !poolOK {
+		if topologyOK && topologyConstrainedPoolsValue == "" {
+			return status.Error(codes.InvalidArgument, "empty pool name or topologyConstrainedPools to provision volume")
+		} else if !topologyOK && !hasGroup {
+			return status.Error(codes.InvalidArgument, "missing or empty pool name to provision volume from")
+		}
+	} else if poolValue == "" {
+		return status.Error(codes.InvalidArgument, "missing or empty pool name to provision volume from")
 	}
 
 	return nil
@@ -358,7 +371,9 @@ func (rbdVol *rbdVolume) ToCSI(ctx context.Context) (*csi.Volume, error) {
 		vol.VolumeContext["dataPool"] = rbdVol.DataPool
 	}
 
-	if rbdVol.Topology != nil {
+	if len(rbdVol.AccessibleTopologies) > 0 {
+		vol.AccessibleTopology = rbdVol.AccessibleTopologies
+	} else if rbdVol.Topology != nil {
 		vol.AccessibleTopology = []*csi.Topology{
 			{
 				Segments: rbdVol.Topology,
@@ -445,6 +460,11 @@ func (cs *ControllerServer) CreateVolume(
 		return nil, err
 	}
 
+	req, accessible, err := resolveVolumeTopology(req, cs.Driver.GetName())
+	if err != nil {
+		return nil, err
+	}
+
 	// TODO: create/get a connection from the ConnPool, and do not pass the
 	// credentials to any of the utility functions.
 
@@ -458,6 +478,7 @@ func (cs *ControllerServer) CreateVolume(
 		return nil, err
 	}
 	defer rbdVol.Destroy(ctx)
+	rbdVol.AccessibleTopologies = accessible
 	// Existence and conflict checks
 	if acquired := cs.VolumeLocks.TryAcquire(req.GetName()); !acquired {
 		log.ErrorLog(ctx, util.VolumeOperationAlreadyExistsFmt, req.GetName())
