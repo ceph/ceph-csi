@@ -75,7 +75,12 @@ func (cs *ControllerServer) CreateVolumeGroupSnapshot(
 	}
 	defer cs.VolumeGroupLocks.Release(vgsName)
 
-	mgr := NewManager(cs.Driver.GetInstanceID(), req.GetParameters(), req.GetSecrets())
+	params, secrets, err := resolveSnapshotParameters(
+		ctx, req.GetParameters(), req.GetSecrets(), req.GetSourceVolumeIds())
+	if err != nil {
+		return nil, err
+	}
+	mgr := NewManager(cs.Driver.GetInstanceID(), params, secrets)
 	defer mgr.Destroy(ctx)
 
 	// resolve all volumes, free them later on
@@ -191,7 +196,7 @@ func (cs *ControllerServer) CreateVolumeGroupSnapshot(
 			"failed to get existing one with name %q: %v", vgsName, err)
 	}
 
-	creds, err := util.NewUserCredentials(req.GetSecrets())
+	creds, err := util.NewUserCredentials(secrets)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -287,7 +292,11 @@ func (cs *ControllerServer) DeleteVolumeGroupSnapshot(
 	}
 	defer cs.VolumeGroupLocks.Release(groupSnapshotID)
 
-	mgr := NewManager(cs.Driver.GetInstanceID(), nil, req.GetSecrets())
+	secrets, err := resolveSecretsForID(req.GetSecrets(), groupSnapshotID)
+	if err != nil {
+		return nil, err
+	}
+	mgr := NewManager(cs.Driver.GetInstanceID(), nil, secrets)
 	defer mgr.Destroy(ctx)
 
 	groupSnapshot, err := mgr.GetVolumeGroupSnapshotByID(ctx, groupSnapshotID)
@@ -342,7 +351,11 @@ func (cs *ControllerServer) GetVolumeGroupSnapshot(
 	}
 	defer cs.VolumeGroupLocks.Release(groupSnapshotID)
 
-	mgr := NewManager(cs.Driver.GetInstanceID(), nil, req.GetSecrets())
+	secrets, err := resolveSecretsForID(req.GetSecrets(), groupSnapshotID)
+	if err != nil {
+		return nil, err
+	}
+	mgr := NewManager(cs.Driver.GetInstanceID(), nil, secrets)
 	defer mgr.Destroy(ctx)
 
 	groupSnapshot, err := mgr.GetVolumeGroupSnapshotByID(ctx, groupSnapshotID)

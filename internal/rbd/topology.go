@@ -17,6 +17,9 @@ limitations under the License.
 package rbd
 
 import (
+	"context"
+	"maps"
+
 	"github.com/container-storage-interface/spec/lib/go/csi"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -122,6 +125,105 @@ func resolveVolumeTopology(
 	}
 
 	return resolved, accessible, nil
+}
+
+// snapshotSourceClusterID checks all sources before using any credentials or
+// opening a connection. A single RBD group cannot span Ceph clusters.
+func snapshotSourceClusterID(sourceIDs []string) (string, error) {
+	if len(sourceIDs) == 0 {
+		return "", status.Error(codes.InvalidArgument, "volume group snapshot requires at least one source volume")
+	}
+
+	var clusterID string
+	for i, id := range sourceIDs {
+		sourceCluster, err := sourceClusterID(id)
+		if err != nil {
+			return "", err
+		}
+		if i > 0 && sourceCluster != clusterID {
+			return "", status.Errorf(codes.InvalidArgument,
+				"volume group snapshot sources must belong to one cluster, got %q and %q",
+				clusterID, sourceCluster)
+		}
+		clusterID = sourceCluster
+	}
+
+	return clusterID, nil
+}
+
+// resolveSnapshotTopology returns the pool override and credentials for the source cluster.
+func resolveSnapshotTopology(
+	params, secrets map[string]string,
+	clusterID string,
+) (string, map[string]string, error) {
+	if err := validateTopologyGroup(params); err != nil {
+		return "", nil, err
+	}
+	member, err := util.GetTopologyMember(params[util.TopologyGroupKey], clusterID)
+	if err != nil {
+		return "", nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	if len(secrets) == 0 {
+		secrets, err = readTopologySecret(member.ProvisionerSecretRef, clusterID, false)
+		if err != nil {
+			return "", nil, err
+		}
+	}
+
+	return member.Pool, secrets, nil
+}
+
+// resolveSnapshotParameters validates the source cluster against the snapshot
+// class and resolves credentials without modifying the request.
+func resolveSnapshotParameters(
+	ctx context.Context,
+	params, secrets map[string]string,
+	sourceIDs []string,
+) (map[string]string, map[string]string, error) {
+	clusterID, err := snapshotSourceClusterID(sourceIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	_, hasGroup := params[util.TopologyGroupKey]
+	var pool string
+	if hasGroup {
+		pool, secrets, err = resolveSnapshotTopology(params, secrets, clusterID)
+		if err != nil {
+			return nil, nil, err
+		}
+	} else if id, ok := params[util.ClusterIDKey]; ok && id != clusterID {
+		// A single-cluster class can point to the local cluster after a
+		// failover, while the source ID still names the original cluster.
+		mapped, err := util.GetMappedClusterID(ctx, clusterID)
+		if err != nil {
+			return nil, nil, status.Error(codes.Internal, err.Error())
+		}
+		if id != mapped {
+			return nil, nil, status.Errorf(codes.InvalidArgument,
+				"snapshot class clusterID %q does not match source cluster %q", id, clusterID)
+		}
+		clusterID = mapped
+	}
+
+	if !hasGroup && len(secrets) == 0 {
+		secrets, err = topologySecretsForCluster(clusterID, false)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	if params[util.ClusterIDKey] == clusterID {
+		return params, secrets, nil
+	}
+
+	resolved := make(map[string]string, len(params)+1)
+	maps.Copy(resolved, params)
+	delete(resolved, util.TopologyGroupKey)
+	resolved[util.ClusterIDKey] = clusterID
+	if pool != "" {
+		resolved["pool"] = pool
+	}
+
+	return resolved, secrets, nil
 }
 
 // resolveSecretsForID uses request credentials first so legacy IDs can bypass

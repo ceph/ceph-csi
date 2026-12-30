@@ -203,6 +203,11 @@ func TestRBDTopologyCredentials(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "controller-a", secrets["userID"])
 
+	params, snapSecrets, err := resolveSnapshotParameters(t.Context(), nil, nil, []string{id})
+	require.NoError(t, err)
+	require.Equal(t, "cluster-a", params["clusterID"])
+	require.Equal(t, secrets, snapSecrets)
+
 	// Never fall back to the controller's credentials on the node.
 	_, err = readTopologySecret(nil, "cluster-a", true)
 	require.Equal(t, codes.FailedPrecondition, status.Code(err))
@@ -221,6 +226,9 @@ func TestRBDTopologyCredentials(t *testing.T) {
 	secrets, err = resolveSecretsForID(supplied, "legacy-id")
 	require.NoError(t, err)
 	require.Equal(t, supplied, secrets)
+	_, snapSecrets, err = resolveSnapshotParameters(t.Context(), params, supplied, []string{id})
+	require.NoError(t, err)
+	require.Equal(t, supplied, snapSecrets)
 }
 
 //nolint:paralleltest // setupRBDTopology replaces config paths and the Secret reader
@@ -233,6 +241,7 @@ func TestTopologyCredentialsLeaveRequestUnchanged(t *testing.T) {
 	driver := csicommon.NewCSIDriver("rbd.csi.ceph.com", "v1", "node", "default", false)
 	driver.AddControllerServiceCapabilities([]csi.ControllerServiceCapability_RPC_Type{
 		csi.ControllerServiceCapability_RPC_CREATE_DELETE_VOLUME,
+		csi.ControllerServiceCapability_RPC_CREATE_DELETE_SNAPSHOT,
 	})
 	cs := &ControllerServer{DefaultControllerServer: csicommon.NewDefaultControllerServer(driver)}
 	id := testRBDCSIID(t, "cluster-a", 1)
@@ -241,6 +250,23 @@ func TestTopologyCredentialsLeaveRequestUnchanged(t *testing.T) {
 	_, err := cs.DeleteVolume(t.Context(), del)
 	require.ErrorContains(t, err, "missing key field 'userKey'")
 	require.Nil(t, del.GetSecrets())
+
+	snap := &csi.CreateSnapshotRequest{
+		Name:           "snapshot",
+		SourceVolumeId: id,
+		Parameters:     map[string]string{util.TopologyGroupKey: "zones"},
+	}
+	_, err = cs.CreateSnapshot(t.Context(), snap)
+	require.ErrorContains(t, err, "missing key field 'userKey'")
+	require.Nil(t, snap.GetSecrets())
+	require.Equal(t, map[string]string{util.TopologyGroupKey: "zones"}, snap.GetParameters())
+
+	// With supplied credentials only the parameters need to change.
+	snap.Secrets = map[string]string{"userID": "supplied"}
+	_, err = cs.CreateSnapshot(t.Context(), snap)
+	require.ErrorContains(t, err, "missing key field 'userKey'")
+	require.Equal(t, "supplied", snap.GetSecrets()["userID"])
+	require.Equal(t, map[string]string{util.TopologyGroupKey: "zones"}, snap.GetParameters())
 }
 
 //nolint:paralleltest // setupRBDTopology replaces config paths and the Secret reader
@@ -248,10 +274,14 @@ func TestLegacyVolumeSharingTopologyCluster(t *testing.T) {
 	setupRBDTopology(t)
 	const cluster = "cluster-a"
 	id := testRBDCSIID(t, cluster, 1)
+	class := map[string]string{util.ClusterIDKey: cluster, "pool": "default"}
 	supplied := map[string]string{"userID": "legacy"}
 
 	// With no request credentials, ID-only operations use the cluster reference.
 	secrets, err := resolveSecretsForID(map[string]string{}, id)
+	require.NoError(t, err)
+	require.Equal(t, "controller-a", secrets["userID"])
+	_, secrets, err = resolveSnapshotParameters(t.Context(), class, nil, []string{id})
 	require.NoError(t, err)
 	require.Equal(t, "controller-a", secrets["userID"])
 
@@ -262,6 +292,10 @@ func TestLegacyVolumeSharingTopologyCluster(t *testing.T) {
 	}
 	secrets, err = resolveSecretsForID(supplied, id)
 	require.NoError(t, err)
+	require.Equal(t, supplied, secrets)
+	params, secrets, err := resolveSnapshotParameters(t.Context(), class, supplied, []string{id})
+	require.NoError(t, err)
+	require.Equal(t, class, params)
 	require.Equal(t, supplied, secrets)
 
 	// NodeStage has the volume context, so only topology classes opt in.

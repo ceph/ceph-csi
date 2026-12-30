@@ -1359,14 +1359,20 @@ func (cs *ControllerServer) CreateSnapshot(
 		return nil, err
 	}
 
-	cr, err := util.NewUserCredentials(req.GetSecrets())
+	params, secrets, err := resolveSnapshotParameters(
+		ctx, req.GetParameters(), req.GetSecrets(), []string{req.GetSourceVolumeId()})
+	if err != nil {
+		return nil, err
+	}
+
+	cr, err := util.NewUserCredentials(secrets)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	defer cr.DeleteCredentials()
 
 	// Fetch source volume information
-	rbdVol, err := GenVolFromVolID(ctx, req.GetSourceVolumeId(), cr, req.GetSecrets())
+	rbdVol, err := GenVolFromVolID(ctx, req.GetSourceVolumeId(), cr, secrets)
 	defer rbdVol.Destroy(ctx)
 	if err != nil {
 		switch {
@@ -1391,7 +1397,7 @@ func (cs *ControllerServer) CreateSnapshot(
 			req.GetSourceVolumeId())
 	}
 
-	rbdSnap, err := genSnapFromOptions(ctx, rbdVol, req.GetParameters())
+	rbdSnap, err := genSnapFromOptions(ctx, rbdVol, params)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -1426,7 +1432,7 @@ func (cs *ControllerServer) CreateSnapshot(
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	if found {
-		return cloneFromSnapshot(ctx, rbdVol, rbdSnap, cr, req.GetParameters())
+		return cloneFromSnapshot(ctx, rbdVol, rbdSnap, cr, params)
 	}
 
 	err = rbdVol.PrepareVolumeForSnapshot(ctx, cr)
@@ -1480,7 +1486,7 @@ func (cs *ControllerServer) CreateSnapshot(
 	}
 	// Set snapshot-name/snapshot-namespace/snapshotcontent-name details
 	// on RBD backend image as metadata on create
-	metadata := k8s.GetSnapshotMetadata(req.GetParameters())
+	metadata := k8s.GetSnapshotMetadata(params)
 	err = rbdVol.setAllMetadata(metadata)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
@@ -1686,16 +1692,20 @@ func (cs *ControllerServer) DeleteSnapshot(
 		return nil, err
 	}
 
-	cr, err := util.NewUserCredentials(req.GetSecrets())
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-	defer cr.DeleteCredentials()
-
 	snapshotID := req.GetSnapshotId()
 	if snapshotID == "" {
 		return nil, status.Error(codes.InvalidArgument, "snapshot ID cannot be empty")
 	}
+
+	secrets, err := resolveSecretsForID(req.GetSecrets(), snapshotID)
+	if err != nil {
+		return nil, err
+	}
+	cr, err := util.NewUserCredentials(secrets)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+	defer cr.DeleteCredentials()
 
 	if acquired := cs.SnapshotLocks.TryAcquire(snapshotID); !acquired {
 		log.ErrorLog(ctx, util.SnapshotOperationAlreadyExistsFmt, snapshotID)
@@ -1712,7 +1722,7 @@ func (cs *ControllerServer) DeleteSnapshot(
 	}
 	defer cs.OperationLocks.ReleaseDeleteLock(snapshotID)
 
-	rbdSnap, err := genSnapFromSnapID(ctx, snapshotID, cr, req.GetSecrets())
+	rbdSnap, err := genSnapFromSnapID(ctx, snapshotID, cr, secrets)
 	if err != nil {
 		rbdSnap.Destroy(ctx)
 
