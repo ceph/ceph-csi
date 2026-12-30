@@ -96,16 +96,20 @@ func (ns *NodeServer) callNodeStageVolume(pv *v1.PersistentVolume, stagingPath s
 	log.DefaultLog("sending nodeStageVolume for volID: %s, stagingPath: %s",
 		volID, stagingParentPath)
 
-	deviceSecret, err := getSecret(
-		pv.Spec.PersistentVolumeSource.CSI.NodeStageSecretRef.Namespace,
-		pv.Spec.PersistentVolumeSource.CSI.NodeStageSecretRef.Name)
-	if err != nil {
-		log.ErrorLogMsg("getSecret failed for volID: %s, err: %v", volID, err)
+	// Topology volumes resolve their node-stage credentials in NodeStageVolume.
+	var deviceSecret map[string]string
+	if ref := pv.Spec.CSI.NodeStageSecretRef; ref != nil {
+		var err error
+		deviceSecret, err = getSecret(ref.Namespace, ref.Name)
+		if err != nil {
+			log.ErrorLogMsg("getSecret failed for volID: %s, err: %v", volID, err)
 
-		return err
+			return err
+		}
 	}
 
-	volumeContext := pv.Spec.PersistentVolumeSource.CSI.VolumeAttributes
+	volumeContext := make(map[string]string)
+	maps.Copy(volumeContext, pv.Spec.CSI.VolumeAttributes)
 	volumeContext["volumeHealerContext"] = "true"
 
 	req := &csi.NodeStageVolumeRequest{
@@ -133,7 +137,7 @@ func (ns *NodeServer) callNodeStageVolume(pv *v1.PersistentVolume, stagingPath s
 		}
 	}
 
-	_, err = ns.NodeStageVolume(context.TODO(), req)
+	_, err := ns.NodeStageVolume(context.TODO(), req)
 	if err != nil {
 		log.ErrorLogMsg("nodeStageVolume request failed, volID: %s, stagingPath: %s, err: %v",
 			volID, stagingParentPath, err)
