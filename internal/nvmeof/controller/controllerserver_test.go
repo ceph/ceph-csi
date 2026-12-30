@@ -187,6 +187,14 @@ func TestValidateCreateVolumeRequest(t *testing.T) {
 		expectedErrorMsg string
 	}{
 		{
+			name: "reject RBD topology groups before forwarding to the backend",
+			req: &csi.CreateVolumeRequest{
+				Parameters: map[string]string{"topologyGroup": "zones"},
+			},
+			shouldFail:       true,
+			expectedErrorMsg: "topologyGroup is not supported for NVMe-oF",
+		},
+		{
 			name: "valid request with supported mutable parameters",
 			req: &csi.CreateVolumeRequest{
 				Name: "test-volume",
