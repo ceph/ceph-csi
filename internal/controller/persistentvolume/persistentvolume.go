@@ -109,20 +109,8 @@ func (r *ReconcilePersistentVolume) reconcilePV(ctx context.Context, obj runtime
 	pvcNamespace := pv.Spec.ClaimRef.Namespace
 	requestName := pv.Name
 	volumeHandler := pv.Spec.CSI.VolumeHandle
-	secretName := ""
-	secretNamespace := ""
-	// check static volume
-	static := checkStaticVolume(pv)
-	// if the volume is static, dont generate OMAP data
-	if static {
+	if checkStaticVolume(pv) {
 		return nil
-	}
-	if pv.Spec.CSI.ControllerExpandSecretRef != nil {
-		secretName = pv.Spec.CSI.ControllerExpandSecretRef.Name
-		secretNamespace = pv.Spec.CSI.ControllerExpandSecretRef.Namespace
-	} else if pv.Spec.CSI.NodeStageSecretRef != nil {
-		secretName = pv.Spec.CSI.NodeStageSecretRef.Name
-		secretNamespace = pv.Spec.CSI.NodeStageSecretRef.Namespace
 	}
 
 	// Take lock to process only one volumeHandle at a time.
@@ -131,7 +119,11 @@ func (r *ReconcilePersistentVolume) reconcilePV(ctx context.Context, obj runtime
 	}
 	defer r.Locks.Release(pv.Spec.CSI.VolumeHandle)
 
-	cr, err := r.getCredentials(ctx, secretName, secretNamespace)
+	ref, err := journalSecretRef(pv.Spec.CSI)
+	if err != nil {
+		return err
+	}
+	cr, err := r.getCredentials(ctx, ref.Name, ref.Namespace)
 	if err != nil {
 		log.ErrorLogMsg("failed to get credentials from secret %s", err)
 
@@ -308,6 +300,32 @@ func add(mgr manager.Manager, r reconcile.Reconciler, config ctrl.Config) error 
 		WithEventFilter(eventFilterPredicate).Complete(r)
 
 	return err
+}
+
+// journalSecretRef returns the credentials used to regenerate a PV's OMAP.
+// Topology classes omit the sidecar Secret references on the PV.
+func journalSecretRef(source *corev1.CSIPersistentVolumeSource) (*corev1.SecretReference, error) {
+	if source.ControllerExpandSecretRef != nil {
+		return source.ControllerExpandSecretRef, nil
+	}
+	if source.NodeStageSecretRef != nil {
+		return source.NodeStageSecretRef, nil
+	}
+
+	group := source.VolumeAttributes[util.TopologyGroupKey]
+	if _, isCephFS := source.VolumeAttributes["fsName"]; isCephFS || group == "" {
+		return nil, errors.New("secret name or secret namespace is empty")
+	}
+
+	var vi util.CSIIdentifier
+	if err := vi.DecomposeCSIID(source.VolumeHandle); err != nil {
+		return nil, fmt.Errorf("failed to decode volume handle: %w", err)
+	}
+	if source.VolumeAttributes[util.ClusterIDKey] != vi.ClusterID {
+		return nil, errors.New("volume context clusterID does not match volume ID")
+	}
+
+	return util.GetTopologySecretRef(vi.ClusterID, false)
 }
 
 func (r *ReconcilePersistentVolume) getCredentials(

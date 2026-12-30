@@ -17,9 +17,12 @@ package persistentvolume
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -27,7 +30,62 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/ceph/ceph-csi/internal/util"
 )
+
+//nolint:paralleltest // changes process-wide config paths
+func TestJournalSecretRef(t *testing.T) {
+	cfg, topology := util.CsiConfigFile, util.TopologyConfigFile
+	t.Cleanup(func() {
+		util.CsiConfigFile, util.TopologyConfigFile = cfg, topology
+	})
+	dir := t.TempDir()
+	util.CsiConfigFile = filepath.Join(dir, "config.json")
+	util.TopologyConfigFile = filepath.Join(dir, "topology.json")
+	const clusters = `[{"clusterID":"cluster-a","monitors":["mon-a"]}]`
+	const groups = `{"topologyGroups":[{"name":"zones","members":[{
+		"clusterID":"cluster-a","topologyDomainLabels":[{"zone":"zone-a"}],
+		"provisionerSecretRef":{"name":"controller-a","namespace":"csi"},
+		"nodeStageSecretRef":{"name":"node-a","namespace":"csi"}
+	}]}]}`
+	require.NoError(t, os.WriteFile(util.CsiConfigFile, []byte(clusters), 0o600))
+	require.NoError(t, os.WriteFile(util.TopologyConfigFile, []byte(groups), 0o600))
+
+	id, err := (util.CSIIdentifier{
+		ClusterID:  "cluster-a",
+		LocationID: 1,
+		ObjectUUID: "1fac1545-2d0f-4b42-8abb-066ebc39cba9",
+	}).ComposeCSIID()
+	require.NoError(t, err)
+	source := &corev1.CSIPersistentVolumeSource{
+		VolumeHandle:     id,
+		VolumeAttributes: map[string]string{util.TopologyGroupKey: "zones", util.ClusterIDKey: "cluster-a"},
+	}
+	ref, err := journalSecretRef(source)
+	require.NoError(t, err)
+	require.Equal(t, &corev1.SecretReference{Name: "controller-a", Namespace: "csi"}, ref)
+
+	// A renamed group must not break OMAP recovery for an existing PV.
+	source.VolumeAttributes[util.TopologyGroupKey] = "retired-group"
+	ref, err = journalSecretRef(source)
+	require.NoError(t, err)
+	require.Equal(t, "controller-a", ref.Name)
+
+	source.VolumeAttributes[util.ClusterIDKey] = "cluster-b"
+	_, err = journalSecretRef(source)
+	require.Error(t, err)
+
+	source.NodeStageSecretRef = &corev1.SecretReference{Name: "stage", Namespace: "csi"}
+	ref, err = journalSecretRef(source)
+	require.NoError(t, err)
+	require.Same(t, source.NodeStageSecretRef, ref)
+
+	source.ControllerExpandSecretRef = &corev1.SecretReference{Name: "expand", Namespace: "csi"}
+	ref, err = journalSecretRef(source)
+	require.NoError(t, err)
+	require.Same(t, source.ControllerExpandSecretRef, ref)
+}
 
 func Test_shouldReconcileBasedOnDriver(t *testing.T) {
 	t.Parallel()
